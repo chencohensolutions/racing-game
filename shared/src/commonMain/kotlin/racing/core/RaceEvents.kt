@@ -16,6 +16,9 @@ class RaceEvents(private val capacity: Int = 256) {
     fun kart(i: Int): Int = karts[i]
     fun clear() { size = 0 }
 
+    /** Forgets everything after the first [keep] events. */
+    internal fun cut(keep: Int) { size = minOf(size, keep) }
+
     internal fun add(type: EventType, kart: Int) {
         if (size == capacity) return
         types[size] = type

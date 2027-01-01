@@ -1,5 +1,6 @@
 package com.racinggame.app
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -8,6 +9,7 @@ import androidx.compose.runtime.setValue
 import racing.core.Award
 import racing.core.Awards
 import racing.core.EventType
+import racing.core.GuestSession
 import racing.core.Item
 import racing.core.Kart
 import racing.core.OutStage
@@ -26,12 +28,19 @@ class RaceResult(val racer: Racer, val kart: Int, val award: Award)
  * Connects the shared race to the screen: takes the controls, runs the race and keeps what the HUD shows.
  * Everything here runs on the main thread. HUD values change only when their text would change.
  */
-class RaceGame {
+class RaceGame(context: Context) {
+    enum class Screen { HOME, FRIENDS, RACE }
+
     val layout = Tracks.donutHills()
-    val player = 0
+    val friends = Friends(context, layout.track)
     private var racesStarted = 1
 
-    var session = newSession(); private set
+    /** Behind the home screen the computer races alone. */
+    var screen by mutableStateOf(Screen.HOME); private set
+
+    /** Kart of the player on this phone. */
+    var player = 0; private set
+    var session = newSession(alone = true); private set
     val race: Race get() = session.race
     val playerKart: Kart get() = race.karts[player]
 
@@ -90,9 +99,29 @@ class RaceGame {
         paused = false
     }
 
+    /** A race with other phones can't stand still, so its menu opens over the running race. */
+    val isOnline: Boolean get() = friends.room != null
+
+    /** The host starts for everyone; alone, it is just a new race. */
     fun restart() {
+        if (isOnline) friends.startRace() else begin(newSession(), 0)
+    }
+
+    fun goHome() {
+        friends.close()
+        begin(newSession(alone = true), 0)
+        screen = Screen.HOME
+    }
+
+    fun openFriends() {
+        screen = Screen.FRIENDS
+    }
+
+    private fun begin(next: RaceSession, kart: Int) {
         racesStarted++
-        session = newSession()
+        screen = Screen.RACE
+        player = kart
+        session = next
         results = null
         paused = false
         finishedFor = 0f
@@ -101,9 +130,13 @@ class RaceGame {
 
     /** Called once for every drawn frame. Returns how far time moved, which is 0 while paused. */
     fun update(frameSeconds: Float): Float {
-        if (paused || !ready) return 0f
-        if (steer != 0f) showSteeringHint = false
-        session.setPlayerInput(player, steer, boost, honk, punch, useItem)
+        if (!ready) return 0f
+        followRoom()
+        if (screen == Screen.RACE) {
+            if (paused && !isOnline) return 0f
+            if (steer != 0f) showSteeringHint = false
+            session.setPlayerInput(player, steer, boost, honk, punch, useItem)
+        }
         honk = false
         punch = false
         useItem = false
@@ -113,12 +146,26 @@ class RaceGame {
         return frameSeconds
     }
 
+    /** Starts, and ends, races together with the other phones. */
+    private fun followRoom() {
+        val before = friends.room
+        friends.update()
+        val room = friends.room
+        val next = room?.session
+        if (next != null && next !== session) begin(next, room.me)
+        // The other phone is gone.
+        if (before != null && room == null && screen == Screen.RACE) {
+            begin(newSession(alone = true), 0)
+            screen = Screen.FRIENDS
+        }
+    }
+
     private fun readEvents() {
         val events = race.events
         for (i in 0 until events.size) {
             val type = events.type(i)
             val kart = events.kart(i)
-            when (type) {
+            if (screen == Screen.RACE) when (type) {
                 EventType.COUNTDOWN -> showBanner(ceil(race.countdown).toInt().coerceAtLeast(1).toString(), 1.1f)
                 EventType.GO -> showBanner("GO!", 0.9f)
                 EventType.LAP -> if (kart == player) {
@@ -141,6 +188,10 @@ class RaceGame {
     }
 
     private fun refreshHud(seconds: Float) {
+        if (screen != Screen.RACE) {
+            if (race.phase == Phase.FINISHED) session = newSession(alone = true)
+            return
+        }
         place = playerKart.place
         lap = race.lapOf(playerKart)
         item = playerKart.item
@@ -149,11 +200,16 @@ class RaceGame {
         meter = (playerKart.boostMeter * 60).toInt() / 60f
         if (playerKart.outStage == OutStage.DRAGGING && banner.isEmpty()) showBanner("Hold BOOST to pull!", 0.3f)
         if (++frames % 8 == 0) progressTick++
+        if ((session as? GuestSession)?.isWaiting == true) showBanner("Waiting for the host...", 0.3f)
+        if (isOnline && playerKart.finished && race.phase != Phase.FINISHED && banner.isEmpty()) showBanner("Waiting for your friends", 0.3f)
         bannerTime -= seconds
         if (bannerTime <= 0f && banner.isNotEmpty()) banner = ""
         if (race.phase == Phase.FINISHED && results == null) {
             finishedFor += seconds
-            if (finishedFor > 2f) results = makeResults()
+            if (finishedFor > 2f) {
+                results = makeResults()
+                friends.openAgain()
+            }
         }
     }
 
@@ -170,5 +226,6 @@ class RaceGame {
         bannerTime = seconds
     }
 
-    private fun newSession() = RaceSession(Race(layout.track, seed = 1 + racesStarted * 7919))
+    private fun newSession(alone: Boolean = false) =
+        RaceSession(Race(layout.track, seed = 1 + racesStarted * 7919, playerIds = if (alone) emptySet() else setOf(0)))
 }

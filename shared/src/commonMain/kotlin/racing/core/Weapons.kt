@@ -27,6 +27,18 @@ class Melon {
     internal var speed = 0f
     internal var owner = -1
     var sample = 0; internal set
+
+    internal fun sync(s: StateStream) {
+        active = s.flag(active)
+        if (!active) return
+        x = s.float(x)
+        z = s.float(z)
+        yaw = s.float(yaw)
+        age = s.float(age)
+        speed = s.float(speed)
+        owner = s.byte(owner)
+        sample = s.int(sample)
+    }
 }
 
 /** A puddle of grease. */
@@ -37,6 +49,16 @@ class Puddle {
     var age = 0f; internal set
     var sample = 0; internal set
     internal var owner = -1
+
+    internal fun sync(s: StateStream) {
+        active = s.flag(active)
+        if (!active) return
+        x = s.float(x)
+        z = s.float(z)
+        age = s.float(age)
+        owner = s.byte(owner)
+        sample = s.int(sample)
+    }
 }
 
 /** Gift boxes, watermelons, grease and boxing gloves. Everything has a fixed number of places, so a race creates no garbage. */
@@ -58,6 +80,19 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
                 GiftBox(track.x[i] + track.dirZ[i] * offset, track.z[i] - track.dirX[i] * offset, i)
             }
         }
+    }
+
+    internal fun sync(s: StateStream) {
+        random.sync(s)
+        nextMelon = s.byte(nextMelon)
+        nextPuddle = s.byte(nextPuddle)
+        for (box in boxes) {
+            // Most boxes are there, so one byte is enough for them.
+            val gone = s.flag(!box.isThere)
+            box.wait = if (gone) s.float(box.wait) else 0f
+        }
+        for (melon in melons) melon.sync(s)
+        for (puddle in puddles) puddle.sync(s)
     }
 
     internal fun step(dt: Float) {

@@ -14,6 +14,13 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
     private var shoveFor = 0f
     private var shoveSide = 0f
 
+    fun sync(s: StateStream) {
+        random.sync(s)
+        boostFor = s.float(boostFor)
+        shoveFor = s.float(shoveFor)
+        shoveSide = s.float(shoveSide)
+    }
+
     fun drive(race: Race, input: KartInput, dt: Float) {
         val track = race.track
         val i = kart.sample

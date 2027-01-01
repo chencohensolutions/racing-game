@@ -17,10 +17,22 @@ class KartInput {
     var punch = false
     var useItem = false
 
+    internal fun copyFrom(other: KartInput) {
+        set(other.steer, other.boost, other.honk)
+        punch = other.punch
+        useItem = other.useItem
+    }
+
     internal fun clearTaps() {
         honk = false
         punch = false
         useItem = false
+    }
+
+    /** Only what is held down. Taps belong to one step. */
+    internal fun sync(s: StateStream) {
+        steer = s.float(steer)
+        boost = s.flag(boost)
     }
 
     fun set(steer: Float, boost: Boolean, honk: Boolean) {
@@ -141,6 +153,63 @@ class Kart(val id: Int) {
     internal var airTime = 0f
     internal var topSpeed = KartRules.TOP_SPEED
 
+    internal fun sync(s: StateStream) {
+        x = s.float(x)
+        z = s.float(z)
+        yaw = s.float(yaw)
+        speed = s.float(speed)
+        roadYaw = s.float(roadYaw)
+        steer = s.float(steer)
+        boostMeter = s.float(boostMeter)
+        outProgress = s.float(outProgress)
+        safe = s.float(safe)
+        ground = s.float(ground)
+        height = s.float(height)
+        slope = s.float(slope)
+        tilt = s.float(tilt)
+        finishTime = s.float(finishTime)
+        travelled = s.float(travelled)
+        punchTime = s.float(punchTime)
+        punchWait = s.float(punchWait)
+        vx = s.float(vx)
+        vz = s.float(vz)
+        spin = s.float(spin)
+        swirl = s.float(swirl)
+        calm = s.float(calm)
+        bumpiness = s.float(bumpiness)
+        dragFromX = s.float(dragFromX)
+        dragFromZ = s.float(dragFromZ)
+        dragFromYaw = s.float(dragFromYaw)
+        riseSpeed = s.float(riseSpeed)
+        turnHeld = s.float(turnHeld)
+        driftTime = s.float(driftTime)
+        burst = s.float(burst)
+        slippery = s.float(slippery)
+        honkWait = s.float(honkWait)
+        wallWait = s.float(wallWait)
+        shoved = s.float(shoved)
+        catchUp = s.float(catchUp)
+        faceTime = s.float(faceTime)
+        airTime = s.float(airTime)
+        topSpeed = s.float(topSpeed)
+        boosting = s.flag(boosting)
+        onGrass = s.flag(onGrass)
+        finished = s.flag(finished)
+        recovering = s.flag(recovering)
+        inLoop = s.flag(inLoop)
+        drift = s.byte(drift)
+        outSide = s.byte(outSide)
+        place = s.byte(place)
+        itemUses = s.byte(itemUses)
+        punchSide = s.byte(punchSide)
+        shovedBy = s.byte(shovedBy)
+        sample = s.int(sample)
+        outStage = OutStage.entries[s.byte(outStage.ordinal)]
+        face = Face.entries[s.byte(face.ordinal)]
+        item = Item.entries[s.byte(item.ordinal)]
+        stats.sync(s)
+    }
+
     internal fun show(newFace: Face, seconds: Float) {
         face = newFace
         faceTime = seconds
@@ -159,6 +228,17 @@ class KartStats {
     var knockouts = 0; internal set
     var driftSeconds = 0f; internal set
     var backwardsSeconds = 0f; internal set
+
+    internal fun sync(s: StateStream) {
+        honks = s.int(honks)
+        wallHits = s.int(wallHits)
+        bumps = s.int(bumps)
+        swirls = s.int(swirls)
+        weaponHits = s.int(weaponHits)
+        knockouts = s.int(knockouts)
+        driftSeconds = s.float(driftSeconds)
+        backwardsSeconds = s.float(backwardsSeconds)
+    }
 }
 
 internal object KartRules {

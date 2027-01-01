@@ -60,9 +60,9 @@ private val textFont = family(R.font.rubik, 500)
 
 /** Big, round words with a dark shadow so they read on top of the race. */
 @Composable
-internal fun Title(text: String, size: TextUnit, modifier: Modifier = Modifier, colour: Color = Ink.cream, shadow: Boolean = true) {
+internal fun Title(text: String, size: TextUnit, modifier: Modifier = Modifier, colour: Color = Ink.cream, shadow: Boolean = true, lines: Int = 1) {
     BasicText(
-        text, modifier, maxLines = 1,
+        text, modifier, maxLines = lines,
         style = TextStyle(
             color = colour, fontSize = size, fontFamily = titleFont,
             shadow = if (shadow) Shadow(Ink.dark, Offset(0f, 7f), 3f) else null,
