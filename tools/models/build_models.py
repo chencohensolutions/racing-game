@@ -248,16 +248,16 @@ def tree(name, colour):
     reset()
     can((0, 0, .8), .22, 1.7, TRUNK, bevel=.05, sides=10)
     for x, y, z, r in ((0, 0, 2.5, 1.05), (-.65, -.1, 2.0, .72), (.68, -.05, 2.05, .76), (.1, -.3, 3.2, .7)):
-        ball((x, y, z), r, colour, detail=10)
+        ball((x, y, z), r, colour, detail=8)
     join(name)
     save(name)
 
 
 def donut_arch():
     reset()
-    ring((0, 0, .6), 8.6, 1.25, BUN, rot=(HALF, 0, 0), around=56, across=14)
-    ring((0, -.3, .6), 8.6, 1.2, PINK, rot=(HALF, 0, 0), around=56, across=14)
-    ring((0, .3, .6), 8.6, 1.2, PINK, rot=(HALF, 0, 0), around=56, across=14)
+    ring((0, 0, .6), 8.6, 1.25, BUN, rot=(HALF, 0, 0), around=44, across=10)
+    ring((0, -.3, .6), 8.6, 1.2, PINK, rot=(HALF, 0, 0), around=44, across=10)
+    ring((0, .3, .6), 8.6, 1.2, PINK, rot=(HALF, 0, 0), around=44, across=10)
     rng = random.Random(4)
     for k in range(110):
         angle = rng.uniform(.05, math.pi - .05)

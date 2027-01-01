@@ -11,6 +11,7 @@ import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.Fence
 import com.google.android.filament.LightManager
+import com.google.android.filament.Renderer
 import com.google.android.filament.SwapChain
 import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
@@ -46,6 +47,7 @@ class RaceRenderer(
     private var lastFrame = 0L
     private var shownSession: RaceSession? = null
     private var framesSent = 0
+    private val frameInfo = arrayOf(Renderer.FrameInfo())
     private var firstPicture: Fence? = null
 
     init {
@@ -72,7 +74,7 @@ class RaceRenderer(
     private val light = KTX1Loader.createIndirectLight(engine, files.readBuffer("environment/sky_ibl.ktx"))
     private val sky = KTX1Loader.createSkybox(engine, files.readBuffer("environment/sky_skybox.ktx"))
     private val track = TrackMesh(engine, scene, files, TrackGeometry(game.layout.track))
-    private val models = Models(engine, scene, files)
+    private val models = Models(engine, scene, files, track.toys)
     private val mirror = RearMirror(engine, scene, colours, game.layout.track)
     private val ground = Ground(engine.transformManager, game.layout.track)
     private val karts: List<KartView>
@@ -116,6 +118,7 @@ class RaceRenderer(
         Choreographer.getInstance().postFrameCallback(this)
         val seconds = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
         lastFrame = now
+        val started = System.nanoTime()
         moveEverything(game.update(seconds))
 
         val target = swapChain ?: return
@@ -128,6 +131,8 @@ class RaceRenderer(
             renderer.render(mirror.view)
         }
         renderer.endFrame()
+        if (renderer.getFrameInfoHistory(frameInfo) > 0) stats.gpuTime(frameInfo[0].gpuFrameDuration)
+        stats.cpuTime(System.nanoTime() - started)
         stats.drawn(now)
         if (!game.ready) waitForFirstPicture()
     }
@@ -196,7 +201,9 @@ class RaceRenderer(
         view.scene = scene
         view.camera = camera
         view.colorGrading = colours
-        view.antiAliasing = View.AntiAliasing.FXAA
+        view.setVisibleLayers(Models.NOT_IN_MIRROR, Models.NOT_IN_MIRROR)
+        // Multisampling below smooths the edges, so a second pass over the whole screen is not needed.
+        view.antiAliasing = View.AntiAliasing.NONE
         // Thin far edges, such as kerbs, crawl and flicker without this. Phone GPUs do it almost for free.
         view.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions.apply {
             enabled = true
@@ -210,7 +217,7 @@ class RaceRenderer(
         val matrix = Transform()
         for ((kind, props) in game.layout.props.groupBy { it.kind }) {
             val casts = kind != PropKind.HILL && kind != PropKind.CLOUD
-            val copies = models.loadMany(kind.name.lowercase(), props.size, casts, look = if (kind == PropKind.HILL) track.hills else null)
+            val copies = models.loadMany(kind.name.lowercase(), props.size, casts, look = if (kind == PropKind.HILL) track.hills else null, inMirror = kind in MIRROR_SCENERY)
             for (i in props.indices) {
                 val prop = props[i]
                 transforms.setTransform(
@@ -272,6 +279,7 @@ class RaceRenderer(
 
     private companion object {
         const val PUFFS = 64
+        val MIRROR_SCENERY = setOf(PropKind.HILL, PropKind.DONUT_ARCH)
         val WARM_UP_MIRROR = ScreenArea(0, 0, 64, 16)
         const val JUICE = 30
     }

@@ -1,9 +1,9 @@
-// The road, grass and hills: lit, with a colour for each corner. Models use the glTF materials built into Filament.
+// Everything in the race: lit, with a colour for each corner. Much less work for the GPU than Filament's general glTF material.
 material {
     name : toy,
     shadingModel : lit,
     requires : [ color ],
-    parameters : [ { type : float, name : roughness } ],
+    parameters : [ { type : float, name : roughness }, { type : float, name : reflectance } ],
     variantFilter : [ skinning, ssr, stereo ]
 }
 
@@ -13,6 +13,6 @@ fragment {
         material.baseColor = getColor();
         material.roughness = materialParams.roughness;
         material.metallic = 0.0;
-        material.reflectance = 0.2;
+        material.reflectance = materialParams.reflectance;
     }
 }

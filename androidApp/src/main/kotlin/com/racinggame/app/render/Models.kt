@@ -19,14 +19,11 @@ internal fun AssetManager.readBuffer(path: String): ByteBuffer {
 }
 
 /** Loads the .glb models and owns their memory on the GPU. */
-internal class Models(private val engine: Engine, private val scene: Scene, private val files: AssetManager) {
+internal class Models(private val engine: Engine, private val scene: Scene, private val files: AssetManager, private val toys: MaterialInstance) {
     private val materials = UbershaderProvider(engine)
     private val loader = AssetLoader(engine, materials, EntityManager.get())
     private val resources = ResourceLoader(engine)
     private val loaded = mutableListOf<FilamentAsset>()
-
-    // Every model uses the same toy material. Sharing one copy saves work between draws.
-    private var toy: MaterialInstance? = null
 
     fun load(name: String, shadows: Boolean = true): FilamentAsset {
         val asset = checkNotNull(loader.createAsset(files.readBuffer("models/$name.glb"))) { "Cannot read $name" }
@@ -34,14 +31,14 @@ internal class Models(private val engine: Engine, private val scene: Scene, priv
         return asset
     }
 
-    fun loadMany(name: String, count: Int, shadows: Boolean, look: MaterialInstance? = null): List<FilamentInstance> {
+    fun loadMany(name: String, count: Int, shadows: Boolean, look: MaterialInstance? = null, inMirror: Boolean = true): List<FilamentInstance> {
         val copies = arrayOfNulls<FilamentInstance>(count)
         val asset = checkNotNull(loader.createInstancedAsset(files.readBuffer("models/$name.glb"), copies)) { "Cannot read $name" }
-        finish(asset, shadows, look)
+        finish(asset, shadows, look, inMirror)
         return copies.map { checkNotNull(it) }
     }
 
-    private fun finish(asset: FilamentAsset, shadows: Boolean, look: MaterialInstance? = null) {
+    private fun finish(asset: FilamentAsset, shadows: Boolean, look: MaterialInstance? = null, inMirror: Boolean = true) {
         resources.loadResources(asset)
         asset.releaseSourceData()
         val renderables = engine.renderableManager
@@ -50,10 +47,11 @@ internal class Models(private val engine: Engine, private val scene: Scene, priv
             if (!renderables.hasComponent(entity)) continue
             val renderable = renderables.getInstance(entity)
             for (part in 0 until renderables.getPrimitiveCount(renderable)) {
-                val shared = look ?: toy ?: renderables.getMaterialInstanceAt(renderable, part).also { toy = it }
-                renderables.setMaterialInstanceAt(renderable, part, shared)
+                // One simple material for every model saves a lot of GPU work.
+                renderables.setMaterialInstanceAt(renderable, part, look ?: toys)
             }
             renderables.setCastShadows(renderable, shadows)
+            if (!inMirror) renderables.setLayerMask(renderable, 0xff, NOT_IN_MIRROR)
         }
         scene.addEntities(asset.entities)
         loaded += asset
@@ -61,11 +59,15 @@ internal class Models(private val engine: Engine, private val scene: Scene, priv
 
     fun destroy() {
         for (asset in loaded) scene.removeEntities(asset.entities)
-        // The model that owns the shared material came early, so the newest go first.
-        for (asset in loaded.asReversed()) loader.destroyAsset(asset)
+        for (asset in loaded) loader.destroyAsset(asset)
         resources.destroy()
         loader.destroy()
         materials.destroyMaterials()
         materials.destroy()
+    }
+
+    companion object {
+        /** Layer for small scenery that nobody would notice in the small mirror. */
+        const val NOT_IN_MIRROR = 2
     }
 }

@@ -30,6 +30,7 @@ internal class RearMirror(private val engine: Engine, scene: Scene, colours: Col
         view.antiAliasing = View.AntiAliasing.NONE
         view.isFrontFaceWindingInverted = true
         view.setShadowingEnabled(false)
+        view.setVisibleLayers(Models.NOT_IN_MIRROR, 0)
     }
 
     /** [area] is in pixels from the top left corner of the screen. */

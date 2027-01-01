@@ -27,6 +27,9 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
 
     /** For grass hills, which should not shine like toys. */
     val hills: MaterialInstance
+
+    /** Shiny plastic, for all models. */
+    val toys: MaterialInstance
     private val indices: IndexBuffer
     private val entity = EntityManager.get().create()
 
@@ -34,8 +37,13 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
         val code = files.readBuffer("materials/toy.filamat")
         material = Material.Builder().payload(code, code.remaining()).build(engine)
         material.defaultInstance.setParameter("roughness", 0.8f)
+        material.defaultInstance.setParameter("reflectance", 0.2f)
         hills = material.createInstance("hills")
         hills.setParameter("roughness", 1f)
+        hills.setParameter("reflectance", 0.2f)
+        toys = material.createInstance("toys")
+        toys.setParameter("roughness", TOY_ROUGHNESS)
+        toys.setParameter("reflectance", 0.5f)
 
         val count = shape.positions.size / 3
         vertices = VertexBuffer.Builder()
@@ -97,7 +105,7 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
         return out
     }
 
-    /** Call this after the hills are gone. */
+    /** Call this after all models are gone. */
     fun destroy() {
         scene.remove(entity)
         engine.destroyEntity(entity)
@@ -105,10 +113,12 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
         engine.destroyVertexBuffer(vertices)
         engine.destroyIndexBuffer(indices)
         engine.destroyMaterialInstance(hills)
+        engine.destroyMaterialInstance(toys)
         engine.destroyMaterial(material)
     }
 
     private companion object {
         const val STRIDE = 24
+        const val TOY_ROUGHNESS = 0.38f
     }
 }
