@@ -121,12 +121,10 @@ private fun Hud(game: RaceGame) {
             Title(ordinal(game.place), 26.sp, Modifier.padding(bottom = 10.dp, start = 2.dp))
         }
         Title("Lap ${game.lap} of ${game.race.laps}", 21.sp, Modifier.align(Alignment.TopStart).padding(top = 70.dp))
-        Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Mirror(game)
-            ProgressStrip(game)
-        }
+        ProgressStrip(game, Modifier.align(Alignment.TopCenter))
+        Mirror(game, Modifier.align(Alignment.TopEnd).padding(top = 60.dp, end = 4.dp))
         ToyButton("II", Ink.cream, 20.sp, Modifier.align(Alignment.TopEnd), onClick = game::pause)
-        Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 100.dp), Ink.yellow)
+        Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 60.dp), Ink.yellow)
         if (game.showSteeringHint) {
             PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
                 Words("Slide here to steer. Long turns fill BOOST.\nGift boxes hold melons to fire or grease to drop.", 15.sp)
@@ -138,10 +136,10 @@ private fun Hud(game: RaceGame) {
 
 /** Only the frame. The renderer draws the picture inside it. */
 @Composable
-private fun Mirror(game: RaceGame) {
+private fun Mirror(game: RaceGame, modifier: Modifier) {
     DisposableEffect(game) { onDispose { game.mirror = null } }
     Box(
-        Modifier.size(250.dp, 64.dp)
+        modifier.size(150.dp, 42.dp)
             .onGloballyPositioned {
                 val area = it.boundsInWindow()
                 game.mirror = ScreenArea(area.left.roundToInt(), area.top.roundToInt(), area.width.roundToInt(), area.height.roundToInt())
@@ -159,9 +157,9 @@ private fun Mirror(game: RaceGame) {
 
 /** How far everyone is in the whole race. */
 @Composable
-private fun ProgressStrip(game: RaceGame) {
+private fun ProgressStrip(game: RaceGame, modifier: Modifier) {
     val width = 250.dp
-        Box(Modifier.size(width + 26.dp, 28.dp).drawBehind {
+        Box(modifier.size(width + 26.dp, 28.dp).drawBehind {
             val middle = size.height / 2
             val edge = 13.dp.toPx()
             drawLine(Ink.dark, Offset(edge, middle), Offset(size.width - edge, middle), 12.dp.toPx(), StrokeCap.Round)
