@@ -48,24 +48,27 @@ internal class Puffs(private val transforms: TransformManager, copies: List<Fila
 
     fun burst(type: EventType, pose: KartPose) {
         when (type) {
-            EventType.WALL_HIT, EventType.DRIFT_BURST -> repeat(4) { add(pose, 0f, -1f, 0.5f, 3f) }
-            EventType.HONK -> repeat(3) { add(pose, 0f, 2f, 0.4f, 4f) }
-            EventType.BOOST_START -> repeat(3) { add(pose, 0f, -2f, 0.6f, 2f) }
+            EventType.WALL_HIT, EventType.DRIFT_BURST -> repeat(4) { add(pose, 0f, -1f, 0.32f, 3f) }
+            EventType.OUT -> repeat(8) { add(pose, 0f, 0f, 0.6f, 9f) }
+            EventType.HONK -> repeat(3) { add(pose, 0f, 2f, 0.28f, 4f) }
+            EventType.BOOST_START -> repeat(3) { add(pose, 0f, -2f, 0.38f, 2f) }
             else -> {}
         }
     }
 
     private fun trail(kart: Kart, pose: KartPose, seconds: Float) {
         val each = when {
+            kart.out > 0f -> return
             kart.boosting -> 0.05f
             kart.drift != 0 -> 0.07f
+            kart.onGrass -> 0.1f
             else -> return
         }
         waiting[kart.id] += seconds
         if (waiting[kart.id] < each) return
         waiting[kart.id] = 0f
         val side = if (kart.boosting) 0f else if (random.next() < 0.5f) -0.9f else 0.9f
-        add(pose, side, -1.7f, 0.42f, 1f)
+        add(pose, side, -1.7f, 0.26f, 1f)
     }
 
     /** [side] and [ahead] are metres from the middle of the kart. */

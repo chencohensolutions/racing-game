@@ -1,6 +1,7 @@
 package racing.core
 
-import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 enum class Phase { COUNTDOWN, RACING, FINISHED }
@@ -73,7 +74,8 @@ class Race(
             val kart = karts[k]
             val input = inputs[k]
             if (k !in playerIds || kart.finished) drivers[k].drive(this, input, dt)
-            if (input.honk) honk(kart)
+            if (k !in playerIds) kart.catchUp = 1f + ((order[0].travelled - kart.travelled) / 1200f).coerceIn(0f, 0.07f)
+            if (input.honk && kart.out <= 0f) honk(kart)
             val lapBefore = lapOf(kart)
             val bonus = 1f + 0.12f * (kart.place - 1)
             KartPhysics.step(kart, input, track, dt, bonus, events)
@@ -83,6 +85,7 @@ class Race(
             }
         }
         separateKarts()
+        knockOutShovedKarts()
         updatePlaces()
         if (phase == Phase.RACING && playerIds.isNotEmpty() && playersFinished()) phase = Phase.FINISHED
         if (phase == Phase.RACING && allFinished()) phase = Phase.FINISHED
@@ -115,7 +118,7 @@ class Race(
         kart.stats.honks++
         events.add(EventType.HONK, kart.id)
         for (other in karts) {
-            if (other === kart || distanceSquared(kart, other) > KartRules.HONK_RANGE * KartRules.HONK_RANGE) continue
+            if (other === kart || other.out > 0f || distanceSquared(kart, other) > KartRules.HONK_RANGE * KartRules.HONK_RANGE) continue
             if (other.height <= 0f) other.riseSpeed = 5.5f
             other.slippery = 0.6f
             other.show(Face.SHOCKED, 1f)
@@ -128,6 +131,7 @@ class Race(
         for (i in karts.indices) for (j in i + 1 until karts.size) {
             val a = karts[i]
             val b = karts[j]
+            if (a.out > 0f || b.out > 0f || a.safe > 0f || b.safe > 0f) continue
             val d2 = distanceSquared(a, b)
             if (d2 >= reach * reach) continue
             val d = sqrt(d2)
@@ -140,16 +144,59 @@ class Race(
             b.z += nz * overlap
             val already = (b.pushX - a.pushX) * nx + (b.pushZ - a.pushZ) * nz
             if (already > 2f) continue
-            val push = 2.5f + abs(a.speed - b.speed) * 0.35f
-            a.pushX -= nx * push
-            a.pushZ -= nz * push
-            b.pushX += nx * push
-            b.pushZ += nz * push
+            shove(a, b, nx, nz)
             a.stats.bumps++
             b.stats.bumps++
             a.show(Face.SHOCKED, 0.5f)
             b.show(Face.SHOCKED, 0.5f)
             events.add(EventType.BUMP, a.id)
+        }
+    }
+
+    /** Whoever drives into the other does the shoving. The other one is pushed away much harder. */
+    private fun shove(a: Kart, b: Kart, nx: Float, nz: Float) {
+        // Only what differs between the two counts, not the speed they share along the road.
+        val roadX = track.dirX[a.sample]
+        val roadZ = track.dirZ[a.sample]
+        val shared = minOf(alongRoad(a, roadX, roadZ), alongRoad(b, roadX, roadZ))
+        val aIn = speedInto(a, nx, nz, roadX, roadZ, shared)
+        val bIn = speedInto(b, -nx, -nz, roadX, roadZ, shared)
+        val attacker = if (aIn >= bIn) a else b
+        val victim = if (attacker === a) b else a
+        val towards = if (attacker === a) 1f else -1f
+        var power = 3.5f + maxOf(aIn, bIn).coerceAtMost(14f) * 0.8f
+        if (attacker.boosting || attacker.burst > 0f) power = power * 1.35f + 2f
+        victim.pushX += nx * towards * power
+        victim.pushZ += nz * towards * power
+        attacker.pushX -= nx * towards * power * 0.3f
+        attacker.pushZ -= nz * towards * power * 0.3f
+        if (power < KartRules.HARD_SHOVE) return
+        victim.slippery = 0.5f
+        victim.shoved = KartRules.SHOVE_MEMORY
+        victim.shovedBy = attacker.id
+    }
+
+    private fun alongRoad(kart: Kart, roadX: Float, roadZ: Float): Float =
+        kart.speed * (sin(kart.motionYaw) * roadX + cos(kart.motionYaw) * roadZ)
+
+    /** How fast a kart drives in the direction [nx], [nz], where its rival is. Driving away counts as 0. */
+    private fun speedInto(kart: Kart, nx: Float, nz: Float, roadX: Float, roadZ: Float, shared: Float): Float {
+        val across = kart.speed * (sin(kart.motionYaw) * roadZ - cos(kart.motionYaw) * roadX)
+        val sideways = across * (nx * roadZ - nz * roadX)
+        val forwards = (alongRoad(kart, roadX, roadZ) - shared) * (nx * roadX + nz * roadZ)
+        return maxOf(0f, sideways) + maxOf(0f, forwards)
+    }
+
+    private fun knockOutShovedKarts() {
+        for (kart in karts) {
+            if (!KartPhysics.isOverTheEdge(kart, track)) continue
+            KartPhysics.knockOut(kart, track)
+            val attacker = karts[kart.shovedBy]
+            attacker.stats.knockouts++
+            attacker.boostMeter = minOf(1f, attacker.boostMeter + KartRules.KNOCKOUT_METER)
+            attacker.show(Face.SMUG, 1.5f)
+            events.add(EventType.KNOCKOUT, attacker.id)
+            events.add(EventType.OUT, kart.id)
         }
     }
 

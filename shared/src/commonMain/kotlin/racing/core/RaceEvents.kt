@@ -1,6 +1,7 @@
 package racing.core
 
-enum class EventType { COUNTDOWN, GO, DRIFT_START, DRIFT_BURST, BOOST_START, HONK, HONKED_AT, BUMP, WALL_HIT, LAP, FINISH }
+/** KNOCKOUT names the kart that shoved a rival off the road, and the OUT right after it names the rival. */
+enum class EventType { COUNTDOWN, GO, DRIFT_START, DRIFT_BURST, BOOST_START, HONK, HONKED_AT, BUMP, WALL_HIT, KNOCKOUT, OUT, LAP, FINISH }
 
 /**
  * Things that happened since the view last looked, for sounds and effects.

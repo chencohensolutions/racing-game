@@ -50,7 +50,7 @@ class RaceSession(val race: Race) {
         for (i in oldX.indices) {
             val kart = race.karts[i]
             oldX[i] = kart.x
-            oldY[i] = kart.height
+            oldY[i] = kart.height + kart.ground
             oldZ[i] = kart.z
             oldYaw[i] = kart.yaw
         }
@@ -61,7 +61,7 @@ class RaceSession(val race: Race) {
             val kart = race.karts[i]
             val pose = poses[i]
             pose.x = oldX[i] + (kart.x - oldX[i]) * t
-            pose.y = oldY[i] + (kart.height - oldY[i]) * t
+            pose.y = oldY[i] + (kart.height + kart.ground - oldY[i]) * t
             pose.z = oldZ[i] + (kart.z - oldZ[i]) * t
             pose.yaw = wrapAngle(oldYaw[i] + wrapAngle(kart.yaw - oldYaw[i]) * t)
         }

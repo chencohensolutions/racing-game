@@ -147,7 +147,7 @@ class RaceRenderer(
         puffs.burst(type, game.session.poses[kart])
         if (kart != game.player) return
         when (type) {
-            EventType.WALL_HIT, EventType.BUMP -> {
+            EventType.WALL_HIT, EventType.BUMP, EventType.KNOCKOUT, EventType.OUT -> {
                 chase.bump()
                 surfaceView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
@@ -166,9 +166,12 @@ class RaceRenderer(
             .direction(-0.5f, -0.7f, 0.5f)
             .castShadows(true)
             .shadowOptions(LightManager.ShadowOptions().apply {
-                mapSize = 1024
+                mapSize = 2048
                 shadowCascades = 1
-                shadowFar = 55f
+                shadowFar = 60f
+                // Keeps shadow edges still while the camera moves.
+                stable = true
+                lispsm = false
             })
             .build(engine, sun)
         scene.addEntity(sun)
@@ -179,11 +182,16 @@ class RaceRenderer(
         view.camera = camera
         view.colorGrading = colours
         view.antiAliasing = View.AntiAliasing.FXAA
+        // Thin far edges, such as kerbs, crawl and flicker without this. Phone GPUs do it almost for free.
+        view.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions.apply {
+            enabled = true
+            sampleCount = 4
+        }
         // Draws fewer pixels for a moment instead of dropping frames.
         view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
             enabled = true
             homogeneousScaling = true
-            minScale = 0.6f
+            minScale = 0.75f
             maxScale = 1f
             quality = View.QualityLevel.MEDIUM
         }
@@ -194,7 +202,7 @@ class RaceRenderer(
         val matrix = Transform()
         for ((kind, props) in game.layout.props.groupBy { it.kind }) {
             val casts = kind != PropKind.HILL && kind != PropKind.CLOUD
-            val copies = models.loadMany(kind.name.lowercase(), props.size, casts, matte = kind == PropKind.HILL)
+            val copies = models.loadMany(kind.name.lowercase(), props.size, casts, look = if (kind == PropKind.HILL) track.hills else null)
             for (i in props.indices) {
                 val prop = props[i]
                 transforms.setTransform(

@@ -7,6 +7,7 @@ import racing.core.Kart
 import racing.core.KartPose
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 
@@ -38,23 +39,27 @@ internal class KartView(private val transforms: TransformManager, model: Filamen
     private var wasHigh = false
     private var landing = 0f
     private var eyeSize = 1f
+    private var tumble = 0f
     private var eyeOpen = 1f
 
     fun update(kart: Kart, pose: KartPose, seconds: Float) {
         clock += seconds
-        val speedShare = (kart.speed / 20f).coerceIn(0f, 1.4f)
+        val speedShare = (kart.speed / 28f).coerceIn(0f, 1.4f)
         driftYaw = ease(driftYaw, -kart.drift * 0.32f, 8f, seconds)
         stretch = ease(stretch, if (kart.boosting) 0.14f else 0f, 10f, seconds)
 
         // Squash on landing, stretch while boosting.
-        if (wasHigh && pose.y <= 0.02f) landing = 1f
-        wasHigh = pose.y > 0.15f
+        if (wasHigh && kart.height <= 0.02f) landing = 1f
+        wasHigh = kart.height > 0.15f
         landing = ease(landing, 0f, 7f, seconds)
         val squash = landing * 0.3f * sin(landing * PI.toFloat())
+        // A kart that was shoved off the road spins through the air and lands on its roof.
+        tumble = if (kart.out > 0f) minOf(tumble + seconds * 10f, 3f * PI.toFloat()) else 0f
+        val lift = 0.75f * (1f - cos(tumble))
         transforms.setTransform(
             transforms.getInstance(root),
             matrix.set(
-                pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw,
+                pose.x, pose.y + lift, pose.z, yaw = pose.yaw + driftYaw, roll = tumble,
                 scaleX = 1f + squash - stretch * 0.4f,
                 scaleY = 1f - squash - stretch * 0.4f,
                 scaleZ = 1f + squash + stretch,
@@ -62,7 +67,8 @@ internal class KartView(private val transforms: TransformManager, model: Filamen
         )
 
         // The body leans out of a turn, the driver leans into it, and both jiggle with the engine.
-        val jiggle = sin(clock * 31f) * 0.012f * (1.2f - speedShare * 0.5f)
+        val rough = if (kart.onGrass) 5f else 1f
+        val jiggle = sin(clock * 31f) * 0.012f * rough * (1.2f - speedShare * 0.5f)
         val lean = -kart.steer * 0.1f * speedShare
         val nose = if (kart.boosting) -0.09f else 0f
         place(body, 0f, jiggle, 0f, nose, lean)

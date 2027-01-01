@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 class RaceTest {
     private val track = Tracks.donutHills().track
 
-    private fun run(race: Race, maxSeconds: Float = 200f, each: (Race) -> Unit = {}) {
+    private fun run(race: Race, maxSeconds: Float = 300f, each: (Race) -> Unit = {}) {
         var steps = (maxSeconds / Race.STEP).toInt()
         while (race.phase != Phase.FINISHED && steps-- > 0) {
             race.step()
@@ -19,13 +19,13 @@ class RaceTest {
     }
 
     @Test
-    fun computerDriversFinishInAboutNinetySeconds() {
+    fun computerDriversFinishInAboutTwoAndAHalfMinutes() {
         val race = Race(track, seed = 3, playerIds = emptySet())
         run(race)
         assertEquals(Phase.FINISHED, race.phase)
         val times = race.karts.map { it.finishTime }
-        assertTrue(times.min() > 75f, "Too fast: $times")
-        assertTrue(times.max() < 110f, "Too slow: $times")
+        assertTrue(times.min() > 120f, "Too fast: $times")
+        assertTrue(times.max() < 185f, "Too slow: $times")
     }
 
     @Test
@@ -33,17 +33,18 @@ class RaceTest {
         val race = Race(track, seed = 5, playerIds = emptySet())
         run(race)
         val times = race.karts.map { it.finishTime }.sorted()
-        assertTrue(times.last() - times.first() < 15f, "Spread out: $times")
+        assertTrue(times.last() - times.first() < 25f, "Spread out: $times")
     }
 
     @Test
-    fun kartsNeverLeaveTheRoad() {
+    fun kartsOnlyGoFarFromTheRoadWhenKnockedOff() {
         val race = Race(track, seed = 9, playerIds = emptySet())
         run(race) {
             for (kart in it.karts) {
+                if (kart.out > 0f) continue
                 val i = track.nearest(kart.x, kart.z, -1)
                 val offset = abs(track.offsetAt(kart.x, kart.z, i))
-                assertTrue(offset < track.halfWidth + KartRules.RADIUS, "Kart ${kart.id} is $offset m from the centre")
+                assertTrue(offset < track.halfWidth + Track.GRASS_WIDTH + 1.5f, "Kart ${kart.id} is $offset m from the centre")
             }
         }
     }
@@ -164,5 +165,60 @@ class RaceTest {
         assertEquals(8, awards.size)
         assertEquals(Award.WINNER, awards[race.kartInPlace(1).id])
         for (award in Award.entries - Award.TRIED_HARD) assertTrue(awards.count { it == award } <= 1)
+    }
+
+    /** Two karts side by side on the straight, the first one [gap] metres from the left edge. */
+    private fun sideBySide(gap: Float): Race {
+        val race = Race(track, kartCount = 2, playerIds = setOf(0, 1))
+        repeat(60 * 4) { race.step() }
+        val victim = race.karts[0]
+        KartPhysics.place(victim, track, 30f, track.halfWidth - gap)
+        KartPhysics.place(race.karts[1], track, 30f, track.halfWidth - gap - 3.2f)
+        for (kart in race.karts) kart.speed = 28f
+        race.events.clear()
+        return race
+    }
+
+    @Test
+    fun aHardShoveNearTheEdgeKnocksARivalOffAndTheyComeBack() {
+        val race = sideBySide(gap = 1.5f)
+        val (victim, attacker) = race.karts
+        attacker.boostMeter = 0.3f
+        repeat(40) {
+            race.inputs[1].set(-0.8f, boost = true, honk = false)
+            if (victim.out <= 0f) race.step()
+        }
+        assertTrue(victim.out > 0f, "Nobody flew off")
+        assertEquals(1, attacker.stats.knockouts)
+        val types = (0 until race.events.size).map { race.events.type(it) }
+        assertTrue(types.indexOf(EventType.OUT) == types.indexOf(EventType.KNOCKOUT) + 1)
+        val before = victim.travelled
+        race.inputs[1].set(0f, boost = false, honk = false)
+        repeat(60 * 2) { race.step() }
+        assertEquals(0f, victim.out)
+        assertTrue(abs(track.offsetAt(victim.x, victim.z, victim.sample)) < track.halfWidth)
+        assertTrue(victim.travelled > before - 1f)
+    }
+
+    @Test
+    fun drivingOffAloneOnlySlowsYouDown() {
+        val race = Race(track, kartCount = 1)
+        repeat(60 * 6) { race.step() }
+        val kart = race.karts[0]
+        val onRoad = kart.speed
+        KartPhysics.place(kart, track, 40f, track.halfWidth + 2.5f)
+        kart.speed = onRoad
+        repeat(50) { race.step() }
+        assertTrue(kart.onGrass)
+        assertEquals(0f, kart.out)
+        assertTrue(kart.speed < onRoad * 0.7f, "${kart.speed} against $onRoad")
+    }
+
+    @Test
+    fun knockoutsHappenButNotAllTheTime() {
+        var total = 0
+        for (seed in 1..4) total += Race(track, seed = seed, playerIds = emptySet()).also { run(it) }.karts.sumOf { it.stats.knockouts }
+        println("Knockouts in 4 races: $total")
+        assertTrue(total in 4..80, "$total knockouts in 4 races")
     }
 }

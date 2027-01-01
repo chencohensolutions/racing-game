@@ -110,13 +110,20 @@ class Track(
         return worst
     }
 
-    private companion object {
-        const val FINE_STEPS = 64
-        const val SEARCH = 12
+    companion object {
+        const val ROAD_HEIGHT = 0.1f
+        const val KERB_HEIGHT = 0.22f
+        const val KERB_WIDTH = 0.95f
 
-        fun hypot(a: Float, b: Float) = sqrt(a * a + b * b)
+        /** Grass a kart can drive on beside the road. */
+        const val GRASS_WIDTH = 4f
 
-        fun catmullRom(p: FloatArray, n: Int, i: Int, t: Float, axis: Int): Float {
+        private const val FINE_STEPS = 64
+        private const val SEARCH = 12
+
+        private fun hypot(a: Float, b: Float) = sqrt(a * a + b * b)
+
+        private fun catmullRom(p: FloatArray, n: Int, i: Int, t: Float, axis: Int): Float {
             val a = p[((i - 1 + n) % n) * 2 + axis]
             val b = p[i * 2 + axis]
             val c = p[((i + 1) % n) * 2 + axis]

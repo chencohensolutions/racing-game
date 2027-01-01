@@ -6,6 +6,7 @@ import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndexBuffer
 import com.google.android.filament.Material
+import com.google.android.filament.MaterialInstance
 import com.google.android.filament.MathUtils
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Scene
@@ -22,13 +23,18 @@ import kotlin.math.sqrt
 internal class TrackMesh(private val engine: Engine, private val scene: Scene, files: AssetManager, shape: TrackGeometry) {
     private val material: Material
     private val vertices: VertexBuffer
+
+    /** For grass hills, which should not shine like toys. */
+    val hills: MaterialInstance
     private val indices: IndexBuffer
     private val entity = EntityManager.get().create()
 
     init {
         val code = files.readBuffer("materials/toy.filamat")
         material = Material.Builder().payload(code, code.remaining()).build(engine)
-        material.defaultInstance.setParameter("roughness", 0.75f)
+        material.defaultInstance.setParameter("roughness", 0.8f)
+        hills = material.createInstance("hills")
+        hills.setParameter("roughness", 1f)
 
         val count = shape.positions.size / 3
         check(count <= 65536) { "The track needs 32-bit indices" }
@@ -80,12 +86,14 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
         return out
     }
 
+    /** Call this after the hills are gone. */
     fun destroy() {
         scene.remove(entity)
         engine.destroyEntity(entity)
         EntityManager.get().destroy(entity)
         engine.destroyVertexBuffer(vertices)
         engine.destroyIndexBuffer(indices)
+        engine.destroyMaterialInstance(hills)
         engine.destroyMaterial(material)
     }
 

@@ -2,13 +2,17 @@ package racing.core
 
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.sign
 
 /** Steers a kart along the track. Each driver keeps to its own lane and has its own habits. */
 internal class ComputerDriver(private val kart: Kart, seed: Int) {
     private val random = GameRandom(seed)
     private val lane = random.next() * 2f - 1f
     private val eagerness = 0.35f + random.next() * 0.5f
+    private val temper = random.next()
     private var boostFor = 0f
+    private var shoveFor = 0f
+    private var shoveSide = 0f
 
     fun drive(race: Race, input: KartInput, dt: Float) {
         val track = race.track
@@ -18,8 +22,11 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
         // Cut towards the inside of the coming turn.
         val inside = (track.curvature(goal) * 60f).coerceIn(-1f, 1f) * track.halfWidth * 0.45f
         val offset = (lane * track.halfWidth * 0.5f + inside).coerceIn(-track.halfWidth * 0.65f, track.halfWidth * 0.65f)
-        val gx = track.x[goal] + track.dirZ[goal] * offset
-        val gz = track.z[goal] - track.dirX[goal] * offset
+        shoveFor = maxOf(0f, shoveFor - dt)
+        if (shoveFor <= 0f && random.next() < (0.3f + 0.7f * temper) * dt) lookForVictim(race)
+        val aim = if (shoveFor > 0f) shoveSide * track.halfWidth * 0.95f else offset
+        val gx = track.x[goal] + track.dirZ[goal] * aim
+        val gz = track.z[goal] - track.dirX[goal] * aim
         val wanted = atan2(gx - kart.x, gz - kart.z)
         val turn = wrapAngle(wanted - kart.yaw)
         val steer = (-turn * 2.6f).coerceIn(-1f, 1f)
@@ -28,7 +35,24 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
         val straight = track.sharpestTurn(i, 32f) < 0.022f
         if (boostFor <= 0f && straight && abs(turn) < 0.2f && kart.boostMeter > eagerness) boostFor = 0.9f
 
+        if (shoveFor > 0f && kart.boostMeter > KartRules.METER_TO_START) boostFor = maxOf(boostFor, 0.3f)
+
         val honk = kart.honkWait <= 0f && random.next() < 0.08f * dt && race.someoneNear(kart)
         input.set(steer, boostFor > 0f, honk)
+    }
+
+    /** Picks a fight only with a kart beside this one that is closer to the edge of the road. */
+    private fun lookForVictim(race: Race) {
+        val track = race.track
+        val own = track.offsetAt(kart.x, kart.z, kart.sample)
+        for (other in race.karts) {
+            if (other === kart || other.out > 0f || other.safe > 0f) continue
+            if (abs(other.travelled - kart.travelled) > 4f) continue
+            val theirs = track.offsetAt(other.x, other.z, other.sample)
+            if (abs(theirs - own) > 6f || abs(theirs) < abs(own) || abs(theirs) < track.halfWidth * 0.3f) continue
+            shoveFor = 0.8f
+            shoveSide = sign(theirs)
+            return
+        }
     }
 }

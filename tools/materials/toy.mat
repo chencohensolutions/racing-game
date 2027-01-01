@@ -1,4 +1,4 @@
-// The road and grass: lit, with a colour for each corner. Models use the glTF materials built into Filament.
+// The road, grass and hills: lit, with a colour for each corner. Models use the glTF materials built into Filament.
 material {
     name : toy,
     shadingModel : lit,
@@ -13,6 +13,6 @@ fragment {
         material.baseColor = getColor();
         material.roughness = materialParams.roughness;
         material.metallic = 0.0;
-        material.reflectance = 0.35;
+        material.reflectance = 0.2;
     }
 }

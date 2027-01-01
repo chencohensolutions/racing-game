@@ -26,10 +26,10 @@ class TrackAndSessionTest {
             assertTrue(abs(track.curvature(i)) * track.halfWidth < 0.75f, "Turn too tight at $i: ${track.curvature(i)}")
             for (j in 0 until track.count) {
                 val apart = minOf(abs(i - j), track.count - abs(i - j)) * track.step
-                if (apart < 40f) continue
+                if (apart < 80f) continue
                 val dx = track.x[i] - track.x[j]
                 val dz = track.z[i] - track.z[j]
-                assertTrue(sqrt(dx * dx + dz * dz) > track.halfWidth * 2 + 3f, "Road touches itself at $i and $j")
+                assertTrue(sqrt(dx * dx + dz * dz) > track.halfWidth * 2 + 20f, "Road touches itself at $i and $j")
             }
         }
     }
@@ -100,5 +100,32 @@ class TrackAndSessionTest {
             assertTrue(ny > 0f, "Triangle ${t / 3} faces down")
         }
         for (k in 1 until g.normals.size step 3) assertTrue(g.normals[k] > 0f)
+    }
+
+    @Test
+    fun noTwoSurfacesAreCloseEnoughToFlicker() {
+        // Straight above each road sample there must be exactly one surface, far from the field below.
+        val g = TrackGeometry(track)
+        val p = g.positions
+        for (s in 3 until track.count step 29) {
+            val px = track.x[s] + track.dirZ[s] * 1.3f
+            val pz = track.z[s] - track.dirX[s] * 1.3f
+            val heights = mutableListOf<Float>()
+            for (t in g.indices.indices step 3) {
+                val (a, b, c) = List(3) { g.indices[t + it] * 3 }
+                fun side(i: Int, j: Int) = (p[j] - p[i]) * (pz - p[i + 2]) - (p[j + 2] - p[i + 2]) * (px - p[i])
+                val d = listOf(side(a, b), side(b, c), side(c, a))
+                if (d.all { it > 0f } || d.all { it < 0f }) heights += p[a + 1]
+            }
+            heights.sort()
+            assertEquals(2, heights.size, "Surfaces at sample $s: $heights")
+            assertTrue(heights[1] - heights[0] > 0.8f)
+        }
+    }
+
+    @Test
+    fun theTrackIsLongEnoughForARealRace() {
+        println("Track length ${track.length}, tightest turn ${1f / (0 until track.count).maxOf { abs(track.curvature(it)) }} m, props ${layout.props.size}")
+        assertTrue(track.length > 1200f)
     }
 }

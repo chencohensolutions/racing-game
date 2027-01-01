@@ -4,9 +4,10 @@ import kotlin.math.sqrt
 
 /**
  * The road, kerbs, start line and grass as triangles, ready for any phone's 3D library.
+ * No two surfaces share a place or lie close together, because that flickers on phones.
  * Both views build the road from the same track the race uses, so what you see is what you drive on.
  */
-class TrackGeometry(track: Track, groundSize: Float = 420f) {
+class TrackGeometry(track: Track, groundSize: Float = 560f) {
     /** x, y, z for each corner. */
     val positions: FloatArray
 
@@ -24,10 +25,11 @@ class TrackGeometry(track: Track, groundSize: Float = 420f) {
 
     init {
         ground(groundSize)
-        strip(track, -track.halfWidth, track.halfWidth, ROAD_Y, ROAD_Y, ROAD) { true }
-        strip(track, -0.14f, 0.14f, LINE_Y, LINE_Y, WHITE) { it % 4 < 2 }
-        for (side in intArrayOf(-1, 1)) kerb(track, side)
-        startLine(track)
+        road(track)
+        for (side in intArrayOf(-1, 1)) {
+            kerb(track, side)
+            grass(track, side)
+        }
         positions = p.toArray()
         normals = n.toArray()
         colours = c.toArray()
@@ -36,13 +38,43 @@ class TrackGeometry(track: Track, groundSize: Float = 420f) {
 
     private fun ground(size: Float) {
         // A grid, not one huge square, so lighting stays precise everywhere.
-        val cells = 24
+        val cells = 32
         val cell = size * 2 / cells
         for (i in 0 until cells) for (j in 0 until cells) {
-            val x = -58f - size + i * cell
-            val z = 22f - size + j * cell
+            val x = Tracks.MIDDLE_X - size + i * cell
+            val z = Tracks.MIDDLE_Z - size + j * cell
             val colour = if ((i + j) % 2 == 0) GRASS else GRASS_LIGHT
-            quad(x + cell, 0f, z, x, 0f, z, x + cell, 0f, z + cell, x, 0f, z + cell, colour)
+            quad(x + cell, FIELD_Y, z, x, FIELD_Y, z, x + cell, FIELD_Y, z + cell, x, FIELD_Y, z + cell, colour)
+        }
+    }
+
+    /** The road surface, cut into pieces so the centre line and start line are part of it. */
+    private fun road(track: Track) {
+        val half = track.halfWidth
+        val open = { i: Int -> i >= START_ROWS }
+        strip(track, -half, -LINE, ROAD_Y, ROAD_Y, ROAD, open)
+        strip(track, LINE, half, ROAD_Y, ROAD_Y, ROAD, open)
+        strip(track, -LINE, LINE, ROAD_Y, ROAD_Y, WHITE) { it >= START_ROWS && it % 4 < 2 }
+        strip(track, -LINE, LINE, ROAD_Y, ROAD_Y, ROAD) { it >= START_ROWS && it % 4 >= 2 }
+        val squares = 10
+        val size = half * 2 / squares
+        for (row in 0 until START_ROWS) for (k in 0 until squares) {
+            val from = -half + k * size
+            strip(track, from, from + size, ROAD_Y, ROAD_Y, if ((row + k) % 2 == 0) WHITE else DARK) { it == row }
+        }
+    }
+
+    /** Level grass beside the road, then a slope down to the field. */
+    private fun grass(track: Track, side: Int) {
+        val edge = track.halfWidth + Track.KERB_WIDTH
+        val flat = track.halfWidth + FLAT_GRASS
+        val low = track.halfWidth + SLOPE_END
+        if (side > 0) {
+            strip(track, edge, flat, 0f, 0f, GRASS_LIGHT) { true }
+            strip(track, flat, low, 0f, SLOPE_Y, GRASS_LIGHT) { true }
+        } else {
+            strip(track, -flat, -edge, 0f, 0f, GRASS_LIGHT) { true }
+            strip(track, -low, -flat, SLOPE_Y, 0f, GRASS_LIGHT) { true }
         }
     }
 
@@ -65,7 +97,7 @@ class TrackGeometry(track: Track, groundSize: Float = 420f) {
         val inner = track.halfWidth * side
         val top1 = (track.halfWidth + 0.18f) * side
         val top2 = (track.halfWidth + 0.75f) * side
-        val outer = (track.halfWidth + 0.95f) * side
+        val outer = (track.halfWidth + Track.KERB_WIDTH) * side
         for ((first, colour) in listOf(true to KERB_RED, false to WHITE)) {
             val show = { i: Int -> (i / 2 % 2 == 0) == first }
             if (side > 0) {
@@ -77,23 +109,6 @@ class TrackGeometry(track: Track, groundSize: Float = 420f) {
                 strip(track, top2, top1, KERB_Y, KERB_Y, colour, show)
                 strip(track, top1, inner, KERB_Y, ROAD_Y, colour, show)
             }
-        }
-    }
-
-    private fun startLine(track: Track) {
-        val squares = 10
-        val size = track.halfWidth * 2 / squares
-        for (row in 0..1) for (k in 0 until squares) {
-            val a = -track.halfWidth + k * size
-            val from = row * 1.1f
-            val to = from + 1.1f
-            val colour = if ((row + k) % 2 == 0) WHITE else DARK
-            fun x(offset: Float, along: Float) = track.x[0] + track.dirZ[0] * offset + track.dirX[0] * along
-            fun z(offset: Float, along: Float) = track.z[0] - track.dirX[0] * offset + track.dirZ[0] * along
-            quad(
-                x(a + size, from), START_Y, z(a + size, from), x(a, from), START_Y, z(a, from),
-                x(a + size, to), START_Y, z(a + size, to), x(a, to), START_Y, z(a, to), colour,
-            )
         }
     }
 
@@ -133,16 +148,28 @@ class TrackGeometry(track: Track, groundSize: Float = 420f) {
         fun toArray() = data.copyOf(size)
     }
 
-    private companion object {
-        const val ROAD_Y = 0.03f
-        const val LINE_Y = 0.05f
-        const val START_Y = 0.06f
-        const val KERB_Y = 0.16f
-        val GRASS = floatArrayOf(0.16f, 0.55f, 0.05f)
-        val GRASS_LIGHT = floatArrayOf(0.19f, 0.6f, 0.06f)
-        val ROAD = floatArrayOf(0.12f, 0.115f, 0.17f)
-        val WHITE = floatArrayOf(0.9f, 0.9f, 0.88f)
-        val DARK = floatArrayOf(0.02f, 0.02f, 0.03f)
-        val KERB_RED = floatArrayOf(0.85f, 0.03f, 0.03f)
+    companion object {
+        /** The wide field lies lower than everything near the road. */
+        const val FIELD_Y = -1f
+
+        /** Height of the grass this far from the edge of the road. */
+        fun groundHeight(fromEdge: Float): Float =
+            if (fromEdge <= FLAT_GRASS) 0f else maxOf(FIELD_Y, (fromEdge - FLAT_GRASS) / (SLOPE_END - FLAT_GRASS) * SLOPE_Y)
+
+        private const val ROAD_Y = Track.ROAD_HEIGHT
+        private const val KERB_Y = Track.KERB_HEIGHT
+        private const val LINE = 0.16f
+        private const val START_ROWS = 2
+        private const val FLAT_GRASS = 7f
+        private const val SLOPE_END = 10.5f
+
+        /** A little below the field, so the slope cuts through it cleanly. */
+        private const val SLOPE_Y = -1.6f
+        private val GRASS = floatArrayOf(0.16f, 0.55f, 0.05f)
+        private val GRASS_LIGHT = floatArrayOf(0.19f, 0.6f, 0.06f)
+        private val ROAD = floatArrayOf(0.12f, 0.115f, 0.17f)
+        private val WHITE = floatArrayOf(0.9f, 0.9f, 0.88f)
+        private val DARK = floatArrayOf(0.02f, 0.02f, 0.03f)
+        private val KERB_RED = floatArrayOf(0.85f, 0.03f, 0.03f)
     }
 }

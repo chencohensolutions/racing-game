@@ -12,7 +12,7 @@ import kotlin.math.sin
 internal class ChaseCamera(private val camera: Camera) {
     var aspect = 2.0
     private var yaw = 0f
-    private var field = 52f
+    private var field = FIELD
     private var shake = 0f
     private var clock = 0f
     private var started = false
@@ -33,14 +33,14 @@ internal class ChaseCamera(private val camera: Camera) {
         clock += seconds
         if (kart.finished) yaw = wrapAngle(yaw + seconds * 0.7f)
         else yaw = wrapAngle(yaw + wrapAngle(pose.yaw - yaw) * (1f - exp(-6f * seconds)))
-        field = ease(field, if (kart.boosting) 66f else 52f, 4f, seconds)
+        field = ease(field, if (kart.boosting) FIELD_BOOST else FIELD, 4f, seconds)
         shake = ease(shake, 0f, 7f, seconds)
 
         val s = sin(yaw)
         val c = cos(yaw)
         val wobble = sin(clock * 55f) * shake * 0.18f
         val lift = pose.y * 0.4f
-        camera.setProjection(field.toDouble(), aspect, 0.3, 800.0, Camera.Fov.VERTICAL)
+        camera.setProjection(field.toDouble(), aspect, 0.8, 1000.0, Camera.Fov.VERTICAL)
         camera.lookAt(
             (pose.x - s * BEHIND + c * wobble).toDouble(), (UP + lift + wobble).toDouble(), (pose.z - c * BEHIND - s * wobble).toDouble(),
             (pose.x + s * AHEAD).toDouble(), (LOOK_UP + lift).toDouble(), (pose.z + c * AHEAD).toDouble(),
@@ -49,6 +49,8 @@ internal class ChaseCamera(private val camera: Camera) {
     }
 
     private companion object {
+        const val FIELD = 58f
+        const val FIELD_BOOST = 76f
         const val BEHIND = 7.2f
         const val UP = 3.9f
         const val AHEAD = 4f

@@ -1,6 +1,6 @@
 package racing.core
 
-enum class Award { WINNER, MOST_HONKS, WALL_HUGGER, BUMPER_CAR, DRIFT_ARTIST, DROVE_BACKWARDS, BEST_AT_BEING_LAST, TRIED_HARD }
+enum class Award { WINNER, BULLY, MOST_HONKS, WALL_HUGGER, BUMPER_CAR, DRIFT_ARTIST, DROVE_BACKWARDS, BEST_AT_BEING_LAST, TRIED_HARD }
 
 object Awards {
     /** One joke award for each kart, by kart id. Each award is given once, except TRIED_HARD. */
@@ -12,6 +12,7 @@ object Awards {
             val best = race.karts.filter { given[it.id] == null }.maxByOrNull(score) ?: return
             if (score(best) >= atLeast) given[best.id] = award
         }
+        toTheMost(Award.BULLY, 1f) { it.stats.knockouts.toFloat() }
         toTheMost(Award.DROVE_BACKWARDS, 2f) { it.stats.backwardsSeconds }
         toTheMost(Award.WALL_HUGGER, 3f) { it.stats.wallHits.toFloat() }
         toTheMost(Award.MOST_HONKS, 2f) { it.stats.honks.toFloat() }
