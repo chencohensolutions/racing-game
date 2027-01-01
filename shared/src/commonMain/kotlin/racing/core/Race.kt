@@ -45,7 +45,7 @@ class Race(
             val slot = kartCount - 1 - kart.id
             val side = if (slot % 2 == 0) 1f else -1f
             KartPhysics.place(kart, track, -4f - slot * 3.2f, side * track.halfWidth * 0.38f)
-            if (!players[kart.id]) kart.topSpeed = KartRules.TOP_SPEED * (0.92f + random.next() * 0.06f)
+            if (!players[kart.id]) kart.topSpeed = KartRules.TOP_SPEED * (0.9f + random.next() * 0.09f)
         }
         updatePlaces()
     }
@@ -77,7 +77,7 @@ class Race(
             val kart = karts[k]
             val input = inputs[k]
             if (!players[k] || kart.finished) drivers[k].drive(this, input, dt)
-            if (!players[k]) kart.catchUp = 1f + ((order[0].travelled - kart.travelled) / 1200f).coerceIn(0f, 0.05f)
+            if (!players[k]) kart.catchUp = 1f + ((order[0].travelled - kart.travelled) / 1600f).coerceIn(0f, 0.04f)
             if (input.honk && !kart.isOut) honk(kart)
             val lapBefore = lapOf(kart)
             val bonus = 1f + 0.12f * (kart.place - 1)

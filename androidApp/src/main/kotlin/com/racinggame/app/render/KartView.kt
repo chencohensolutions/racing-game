@@ -79,7 +79,7 @@ internal class KartView(private val transforms: TransformManager, private val gr
             moveDriverOnFoot(kart)
         } else {
             val nod = sin(clock * 9f) * 0.03f * speedShare
-            val whirl = if (kart.swirling) sin(clock * 17f) * 0.3f else 0f
+            val whirl = if (kart.swirling || kart.sliding) sin(clock * 17f) * 0.3f else 0f
             place(driver, -kart.steer * 0.05f, jiggle * 2f, -kart.steer * 0.35f, nod + nose, kart.steer * 0.2f * speedShare + whirl)
         }
         updateEyes(kart, jiggle, nose, lean, seconds)

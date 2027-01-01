@@ -67,6 +67,9 @@ class Kart(val id: Int) {
     /** True after a swirl, until it points along the road again. */
     val straightening: Boolean get() = recovering
 
+    /** True while it slides after driving through grease. */
+    val sliding: Boolean get() = greased > 0f
+
     /** Direction of the road here, for a calm camera while the kart spins. */
     var roadYaw = 0f; internal set
 
@@ -143,6 +146,9 @@ class Kart(val id: Int) {
     internal var driftTime = 0f
     internal var burst = 0f
     internal var slippery = 0f
+
+    /** Seconds of sliding after driving through grease. Below 0 the wheels are clean again, but not ready for more. */
+    internal var greased = -KartRules.GREASE_REST
     internal var honkWait = 0f
     internal var wallWait = 0f
     internal var shoved = 0f
@@ -185,6 +191,7 @@ class Kart(val id: Int) {
         driftTime = s.float(driftTime)
         burst = s.float(burst)
         slippery = s.float(slippery)
+        greased = s.float(greased)
         honkWait = s.float(honkWait)
         wallWait = s.float(wallWait)
         shoved = s.float(shoved)
@@ -251,6 +258,8 @@ internal object KartRules {
     const val GRIP = 9f
     const val DRIFT_GRIP = 3.6f
     const val SLIPPERY_GRIP = 2f
+    const val GREASE_GRIP = 1.5f
+    const val GREASE_REST = 2f
     const val SWIRL_GRIP = 0.9f
 
     /** A turn held this long, this hard, becomes a drift. */
@@ -304,6 +313,7 @@ internal object KartPhysics {
         bounceOnGrass(kart, dt)
         kart.burst = maxOf(0f, kart.burst - dt)
         kart.slippery = maxOf(0f, kart.slippery - dt)
+        kart.greased = maxOf(-KartRules.GREASE_REST, kart.greased - dt)
         kart.swirl = maxOf(0f, kart.swirl - dt)
         kart.calm = maxOf(0f, kart.calm - dt)
         kart.wallWait = maxOf(0f, kart.wallWait - dt)
@@ -352,6 +362,7 @@ internal object KartPhysics {
         val before = sqrt(ahead * ahead + sideways * sideways)
         val grip = when {
             kart.swirling -> KartRules.SWIRL_GRIP
+            kart.greased > 0f -> KartRules.GREASE_GRIP
             kart.slippery > 0f -> KartRules.SLIPPERY_GRIP
             kart.drift != 0 -> KartRules.DRIFT_GRIP
             else -> KartRules.GRIP

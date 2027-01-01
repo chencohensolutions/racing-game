@@ -71,7 +71,7 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
         val each = when {
             kart.outStage == OutStage.DRAGGING -> 0.16f
             kart.isOut -> return
-            kart.swirling -> 0.05f
+            kart.swirling || kart.sliding -> 0.05f
             kart.boosting -> 0.05f
             kart.drift != 0 -> 0.07f
             kart.onGrass -> 0.1f

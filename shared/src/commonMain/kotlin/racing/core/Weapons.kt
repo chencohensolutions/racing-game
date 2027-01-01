@@ -257,9 +257,10 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             if (!canBeHit(kart) || kart.height > 0.3f || kart.swirling) continue
             if (kart.id == puddle.owner && puddle.age < 2f) continue
             if (distanceSquared(kart, puddle.x, puddle.z) > PUDDLE_REACH * PUDDLE_REACH) continue
-            kart.spin = if (besideNose(kart, puddle.x, puddle.z) > 0f) 11f else -11f
-            Collision.startSwirl(kart)
-            kart.slippery = 1f
+            // Only the grip goes, never the speed.
+            if (kart.greased > -KartRules.GREASE_REST) continue
+            kart.greased = GREASE_SECONDS
+            kart.show(Face.SHOCKED, GREASE_SECONDS)
             if (kart.id != puddle.owner) race.karts[puddle.owner].stats.weaponHits++
             race.events.add(EventType.SLIP, kart.id)
         }
@@ -279,6 +280,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         const val PUNCH_SECONDS = 0.45f
         const val PUNCH_COOLDOWN = 1.3f
         const val PUDDLE_SECONDS = 25f
+        private const val GREASE_SECONDS = 1f
         private const val PUNCH_REACH = 5.5f
         private const val PUNCH_ALONG = 3.4f
         private const val PUNCH_POWER = 11f

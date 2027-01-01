@@ -61,16 +61,25 @@ class WeaponsTest {
     }
 
     @Test
-    fun greaseSwirlsTheKartBehindButNotTheOneWhoDroppedIt() {
+    fun greaseTakesTheGripForASecondButNotTheSpeed() {
         val race = race(ahead = 14f, left = 0f)
         race.karts[1].item = Item.GREASE
         race.karts[1].itemUses = 2
         race.inputs[1].useItem = true
         race.step()
         race.inputs[1].useItem = false
-        repeat(45) { race.step() }
-        assertTrue(race.karts[0].stats.swirls == 1)
-        assertEquals(0, race.karts[1].stats.swirls)
+        val victim = race.karts[0]
+        var greasy = 0
+        repeat(120) {
+            val before = victim.speed
+            race.step()
+            if (!victim.sliding) return@repeat
+            greasy++
+            assertTrue(victim.speed > before - 0.2f, "slowed from $before to ${victim.speed}")
+        }
+        assertTrue(greasy in 55..65, "$greasy steps")
+        assertEquals(0, victim.stats.swirls)
+        assertEquals(0, race.karts[1].stats.weaponHits - 1)
     }
 
     @Test
