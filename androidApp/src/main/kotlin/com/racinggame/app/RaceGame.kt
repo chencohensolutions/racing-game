@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import racing.core.Award
 import racing.core.Awards
 import racing.core.EventType
+import racing.core.Item
 import racing.core.Kart
 import racing.core.OutStage
 import racing.core.Phase
@@ -38,11 +39,16 @@ class RaceGame {
     var steer = 0f
     var boost = false
     private var honk = false
+    private var punch = false
+    private var useItem = false
 
     // What the HUD shows.
     var place by mutableIntStateOf(race.karts.size); private set
     var lap by mutableIntStateOf(1); private set
     var meter by mutableFloatStateOf(0f); private set
+    var item by mutableStateOf(Item.NONE); private set
+    var itemUses by mutableIntStateOf(0); private set
+    var punchReady by mutableStateOf(true); private set
     var banner by mutableStateOf(""); private set
     var progressTick by mutableIntStateOf(0); private set
     var paused by mutableStateOf(false); private set
@@ -64,6 +70,14 @@ class RaceGame {
 
     fun honk() {
         honk = true
+    }
+
+    fun punch() {
+        punch = true
+    }
+
+    fun useItem() {
+        useItem = true
     }
 
     fun pause() {
@@ -89,8 +103,10 @@ class RaceGame {
     fun update(frameSeconds: Float): Float {
         if (paused || !ready) return 0f
         if (steer != 0f) showSteeringHint = false
-        session.setPlayerInput(player, steer, boost, honk)
+        session.setPlayerInput(player, steer, boost, honk, punch, useItem)
         honk = false
+        punch = false
+        useItem = false
         session.advance(frameSeconds)
         readEvents()
         refreshHud(frameSeconds)
@@ -110,6 +126,9 @@ class RaceGame {
                 }
                 EventType.HONK -> if (kart == player && banner.isEmpty()) showBanner("HONK!", 0.6f)
                 EventType.KNOCKOUT -> if (kart == player) showBanner("Bye, ${Racers.all[events.kart(i + 1)].name}!", 1.4f)
+                EventType.SPLAT -> if (kart == player) showBanner("Splat!", 0.9f)
+                EventType.SLIP -> if (kart == player) showBanner("Grease!", 0.9f)
+                EventType.PUNCH_HIT -> if (kart == player) showBanner("Ouch!", 0.7f)
                 EventType.SWIRL -> if (kart == player) showBanner("Wheee!", 0.9f)
                 EventType.OUT -> if (kart == player) showBanner("Shoved off!", 1.4f)
                 EventType.FINISH -> if (kart == player) showBanner("Finish!", 2f)
@@ -123,6 +142,9 @@ class RaceGame {
     private fun refreshHud(seconds: Float) {
         place = playerKart.place
         lap = race.lapOf(playerKart)
+        item = playerKart.item
+        itemUses = playerKart.itemUses
+        punchReady = playerKart.punchWait <= 0f
         meter = (playerKart.boostMeter * 60).toInt() / 60f
         if (playerKart.outStage == OutStage.DRAGGING && banner.isEmpty()) showBanner("Hold BOOST to pull!", 0.3f)
         if (++frames % 8 == 0) progressTick++

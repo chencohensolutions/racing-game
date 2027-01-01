@@ -21,6 +21,7 @@ internal object Collision {
     /** How hard a kart is to spin, for a mass of 1. */
     private const val INERTIA = (4 * HALF_WIDTH * HALF_WIDTH + 4 * HALF_LENGTH * HALF_LENGTH) / 12f
     private const val SHOVE_BONUS = 3.5f
+    private const val CALM_SECONDS = 2.5f
     private const val BOUNCE = 0.45f
     private const val FRICTION = 0.25f
 
@@ -144,7 +145,9 @@ internal object Collision {
     }
 
     fun startSwirl(kart: Kart) {
+        if (kart.calm > 0f) return
         kart.swirl = (0.35f + abs(kart.spin) * 0.11f).coerceAtMost(1.5f)
+        kart.calm = kart.swirl + CALM_SECONDS
         kart.recovering = true
         kart.drift = 0
         kart.turnHeld = 0f

@@ -26,6 +26,7 @@ GREY, TONGUE, BLUE = (.55, .57, .62), (.9, .12, .18), (.02, .2, .85)
 GREEN, LIME, TRUNK = (.05, .42, .12), (.35, .62, .04), (.3, .12, .04)
 BUN, FROG, CREAM = (.75, .38, .12), (.16, .6, .05), (1, .8, .55)
 HILL = (.28, .66, .08)
+GREASE = (.045, .028, .01)
 
 parts = []
 
@@ -313,11 +314,65 @@ def cupcake():
     save("cupcake")
 
 
-def puff():
+def puff(name="puff", colour=(1, 1, 1)):
     reset()
-    ball((0, 0, 0), 1, (1, 1, 1), detail=7)
-    join("puff")
-    save("puff")
+    ball((0, 0, 0), 1, colour, detail=7)
+    join(name)
+    save(name)
+
+
+def gift_box():
+    reset()
+    box((0, 0, 0), (.7, .7, .7), PURPLE, bevel=.2)
+    box((0, 0, 0), (.73, .2, .73), YELLOW, bevel=.1, steps=3)
+    box((0, 0, 0), (.2, .73, .73), YELLOW, bevel=.1, steps=3)
+    for side in (-1, 1):
+        ring((side * .26, 0, .9), .2, .09, YELLOW, rot=(HALF, side * .5, 0), around=16, across=7)
+    ball((0, 0, .78), .15, YELLOW, detail=8)
+    join("gift_box")
+    save("gift_box")
+
+
+def melon():
+    reset()
+    ball((0, 0, 0), (.62, .62, .72), (.03, .3, .05), rot=(0, HALF, 0), detail=16)
+    obj = parts[0]
+    layer = obj.data.color_attributes["Color"]
+    for vertex, item in zip(obj.data.vertices, layer.data):
+        around = math.atan2(vertex.co.z, vertex.co.y)
+        if math.sin(around * 7 + .5 * math.sin(vertex.co.x * 9)) > .25:
+            item.color = (*(.3, .62, .1), 1)
+    eye((-.24, -.5, .22), .17, (.2, -1, .2))
+    eye((.24, -.5, .24), .21, (-.2, -1, .1))
+    join("melon")
+    save("melon")
+
+
+def puddle():
+    reset()
+    ball((0, 0, 0), (1.9, 1.6, .09), GREASE, detail=14)
+    for x, y, r in ((1.5, .9, .8), (-1.4, 1.1, .7), (-1.2, -1.2, .85), (1.1, -1.3, .6)):
+        ball((x, y, 0), (r, r * .9, .075), GREASE, detail=9)
+    for x, y, r in ((.5, .3, .22), (-.7, -.4, .16), (.2, -.8, .12)):
+        ball((x, y, .07), (r, r, r * .6), (.14, .09, .03), detail=7)
+    join("puddle")
+    save("puddle")
+
+
+def glove():
+    """A boxing glove that flies to the left, and its folding arm, one metre long, that the game stretches."""
+    reset()
+    ball((.45, 0, 0), (.62, .55, .55), RED)
+    ball((.3, -.42, .2), (.34, .2, .2), RED, rot=(0, 0, .4), detail=9)
+    can((-.18, 0, 0), .36, .3, WHITE, rot=(0, HALF, 0), bevel=.08)
+    join("glove")
+    save("glove")
+    reset()
+    for k in range(4):
+        for tilt in (-1, 1):
+            box((.125 + k * .25, 0, 0), (.19, .05, .045), GREY, rot=(0, tilt * .9, 0), bevel=.03, steps=2)
+    join("arm")
+    save("arm")
 
 
 os.makedirs(OUT, exist_ok=True)
@@ -333,3 +388,8 @@ hill()
 ice_cream()
 cupcake()
 puff()
+gift_box()
+melon()
+puddle()
+glove()
+puff("juice", (.95, .04, .06))

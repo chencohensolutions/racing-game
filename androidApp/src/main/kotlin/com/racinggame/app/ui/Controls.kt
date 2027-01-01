@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.racinggame.app.RaceGame
+import racing.core.Item
 import kotlin.math.abs
 
 private val STEER_REACH = 62.dp
@@ -94,14 +95,14 @@ private fun curve(slide: Float): Float {
 @Composable
 internal fun RoundButton(
     text: String, colour: Color, size: Dp, textSize: TextUnit, modifier: Modifier = Modifier, textColour: Color = Ink.dark,
-    meter: (() -> Float)? = null, onHold: (Boolean) -> Unit,
+    label: String = text, meter: (() -> Float)? = null, onHold: (Boolean) -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
     val hold by rememberUpdatedState(onHold)
     Box(
         modifier
             .size(size)
-            .semantics { contentDescription = text }
+            .semantics { contentDescription = label }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -138,8 +139,17 @@ internal fun RoundButton(
 
 @Composable
 internal fun DriveButtons(game: RaceGame, modifier: Modifier) {
-    Box(modifier.size(210.dp, 130.dp)) {
-        RoundButton("HONK", Ink.red, 70.dp, 17.sp, Modifier.align(Alignment.BottomStart), Ink.cream) { if (it) game.honk() }
+    Box(modifier.size(210.dp, 205.dp)) {
+        RoundButton("HONK", Ink.pink, 54.dp, 13.sp, Modifier.align(Alignment.TopStart).offset(x = 12.dp, y = 30.dp)) { if (it) game.honk() }
+        RoundButton(
+            "PUNCH", if (game.punchReady) Ink.red else Ink.faded, 76.dp, 18.sp, Modifier.align(Alignment.BottomStart), Ink.cream,
+        ) { if (it) game.punch() }
+        val (text, colour) = when (game.item) {
+            Item.NONE -> "🎁" to Ink.faded
+            Item.MELON -> "🍉${game.itemUses}" to Ink.green
+            Item.GREASE -> "🛢${game.itemUses}" to Ink.blue
+        }
+        RoundButton(text, colour, 74.dp, 22.sp, Modifier.align(Alignment.TopEnd).offset(x = (-10).dp), label = "Use item") { if (it) game.useItem() }
         RoundButton("BOOST", Ink.yellow, 96.dp, 23.sp, Modifier.align(Alignment.BottomEnd), meter = { game.meter }) { game.boost = it }
     }
 }

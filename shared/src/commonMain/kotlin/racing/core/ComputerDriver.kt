@@ -39,6 +39,19 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
 
         val honk = kart.honkWait <= 0f && random.next() < 0.08f * dt && race.someoneNear(kart)
         input.set(steer, boostFor > 0f, honk)
+        input.punch = kart.punchWait <= 0f && random.next() < (0.15f + 0.5f * temper) * dt && race.weapons.punchTarget(kart) != null
+        input.useItem = kart.item != Item.NONE && random.next() < 0.7f * dt && itemIsUseful(race)
+    }
+
+    private fun itemIsUseful(race: Race): Boolean {
+        for (other in race.karts) {
+            if (other === kart || other.isOut) continue
+            val along = Weapons.alongNose(kart, other.x, other.z)
+            val side = abs(Weapons.besideNose(kart, other.x, other.z))
+            if (kart.item == Item.MELON && along in 6f..40f && side < 3f + along * 0.15f) return true
+            if (kart.item == Item.GREASE && along in -25f..-5f && side < 6f) return true
+        }
+        return false
     }
 
     /** Picks a fight only with a kart beside this one that is closer to the edge of the road. */

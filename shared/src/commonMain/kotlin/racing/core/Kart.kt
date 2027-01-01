@@ -13,6 +13,14 @@ class KartInput {
     var steer = 0f
     var boost = false
     var honk = false
+    var punch = false
+    var useItem = false
+
+    internal fun clearTaps() {
+        honk = false
+        punch = false
+        useItem = false
+    }
 
     fun set(steer: Float, boost: Boolean, honk: Boolean) {
         this.steer = steer.coerceIn(-1f, 1f)
@@ -78,6 +86,16 @@ class Kart(val id: Int) {
     /** Metres driven from the start line. Negative before crossing it the first time. */
     var travelled = 0f; internal set
 
+    var item = Item.NONE; internal set
+    var itemUses = 0; internal set
+
+    /** Seconds the boxing glove stays out. Starts at [Weapons.PUNCH_SECONDS]. */
+    var punchTime = 0f; internal set
+
+    /** 1 when the glove flies out to the left, -1 to the right. */
+    var punchSide = 1; internal set
+    var punchWait = 0f; internal set
+
     val stats = KartStats()
 
     // Real velocity over the ground, and turning speed in radians per second.
@@ -85,6 +103,9 @@ class Kart(val id: Int) {
     internal var vz = 0f
     internal var spin = 0f
     internal var swirl = 0f
+
+    /** Seconds in which nothing can make it swirl again, so nobody is stuck spinning. */
+    internal var calm = 0f
     internal var recovering = false
     internal var bumpiness = 0f
     internal var dragFromX = 0f
@@ -116,6 +137,7 @@ class KartStats {
     var wallHits = 0; internal set
     var bumps = 0; internal set
     var swirls = 0; internal set
+    var weaponHits = 0; internal set
 
     /** Rivals shoved off the road. */
     var knockouts = 0; internal set
@@ -185,6 +207,7 @@ internal object KartPhysics {
         kart.burst = maxOf(0f, kart.burst - dt)
         kart.slippery = maxOf(0f, kart.slippery - dt)
         kart.swirl = maxOf(0f, kart.swirl - dt)
+        kart.calm = maxOf(0f, kart.calm - dt)
         kart.wallWait = maxOf(0f, kart.wallWait - dt)
         kart.shoved = maxOf(0f, kart.shoved - dt)
         kart.safe = maxOf(0f, kart.safe - dt)

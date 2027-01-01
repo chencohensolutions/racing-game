@@ -47,6 +47,7 @@ internal object Ink {
     val red = Color(0xFFFF4B3E)
     val blue = Color(0xFF2E9BFF)
     val green = Color(0xFF4CC94A)
+    val faded = Color(0xFFB9B3C6)
     val pink = Color(0xFFFF8FC0)
 }
 

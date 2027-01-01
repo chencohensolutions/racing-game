@@ -75,6 +75,8 @@ class RaceRenderer(
     private val mirror = RearMirror(engine, scene, colours)
     private val karts: List<KartView>
     private val puffs: Puffs
+    private val juice: Puffs
+    private val weapons: WeaponsView
 
     init {
         camera.setExposure(16f, 1f / 125f, 100f)
@@ -85,6 +87,8 @@ class RaceRenderer(
         val smoke = models.loadMany("puff", PUFFS, shadows = false)
         karts = kartModels.mapIndexed { i, model -> KartView(engine.transformManager, model, i) }
         puffs = Puffs(engine.transformManager, smoke)
+        juice = Puffs(engine.transformManager, models.loadMany("juice", JUICE, shadows = false))
+        weapons = WeaponsView(engine.transformManager, models, game.race.weapons, karts.size)
 
         game.onEvent = ::onEvent
         game.ready = false
@@ -145,19 +149,22 @@ class RaceRenderer(
         val transforms = engine.transformManager
         for (i in karts.indices) karts[i].update(session.race.karts[i], session.poses[i], seconds)
         puffs.update(session.race.karts, session.poses, seconds)
+        juice.fade(seconds)
+        weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
         chase.update(game.playerKart, session.poses[game.player], seconds)
     }
 
     private fun onEvent(type: EventType, kart: Int) {
         if (kart < 0) return
         puffs.burst(type, game.session.poses[kart])
+        if (type == EventType.SPLAT) juice.splash(game.session.poses[kart])
         if (kart != game.player) return
         when (type) {
-            EventType.WALL_HIT, EventType.BUMP, EventType.SWIRL, EventType.KNOCKOUT, EventType.OUT -> {
+            EventType.WALL_HIT, EventType.BUMP, EventType.SWIRL, EventType.PUNCH_HIT, EventType.SPLAT, EventType.SLIP, EventType.KNOCKOUT, EventType.OUT -> {
                 chase.bump()
                 surfaceView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
-            EventType.BOOST_START, EventType.DRIFT_BURST -> surfaceView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            EventType.BOOST_START, EventType.DRIFT_BURST, EventType.PUNCH, EventType.FIRE, EventType.PICK_UP -> surfaceView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             else -> {}
         }
     }
@@ -263,5 +270,6 @@ class RaceRenderer(
 
     private companion object {
         const val PUFFS = 64
+        const val JUICE = 30
     }
 }

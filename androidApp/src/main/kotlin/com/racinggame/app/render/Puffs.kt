@@ -30,6 +30,13 @@ internal class Puffs(private val transforms: TransformManager, copies: List<Fila
 
     fun update(karts: List<Kart>, poses: List<KartPose>, seconds: Float) {
         for (i in karts.indices) trail(karts[i], poses[i], seconds)
+        fade(seconds)
+    }
+
+    /** A watermelon bursting on a kart. */
+    fun splash(pose: KartPose) = repeat(10) { add(pose, 0f, 0f, 0.3f, 11f) }
+
+    fun fade(seconds: Float) {
         for (puff in puffs) {
             if (puff.age >= puff.life) continue
             puff.age += seconds
@@ -51,6 +58,8 @@ internal class Puffs(private val transforms: TransformManager, copies: List<Fila
         when (type) {
             EventType.WALL_HIT, EventType.DRIFT_BURST -> repeat(4) { add(pose, 0f, -1f, 0.32f, 3f) }
             EventType.OUT -> repeat(8) { add(pose, 0f, 0f, 0.6f, 9f) }
+            EventType.PUNCH_HIT -> repeat(4) { add(pose, 0f, 0f, 0.3f, 7f) }
+            EventType.PICK_UP -> repeat(4) { add(pose, 0f, 1f, 0.25f, 6f) }
             EventType.SWIRL -> repeat(5) { add(pose, 0f, 0f, 0.35f, 6f) }
             EventType.HONK -> repeat(3) { add(pose, 0f, 2f, 0.28f, 4f) }
             EventType.BOOST_START -> repeat(3) { add(pose, 0f, -2f, 0.38f, 2f) }

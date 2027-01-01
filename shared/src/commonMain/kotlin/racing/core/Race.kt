@@ -20,6 +20,7 @@ class Race(
     val karts: List<Kart> = List(kartCount) { Kart(it) }
     val inputs: List<KartInput> = List(kartCount) { KartInput() }
     val events = RaceEvents()
+    val weapons = Weapons(this, seed)
 
     var phase = Phase.COUNTDOWN; private set
 
@@ -84,6 +85,7 @@ class Race(
             }
         }
         separateKarts()
+        weapons.step(dt)
         knockOutShovedKarts()
         updatePlaces()
         if (phase == Phase.RACING && playerIds.isNotEmpty() && playersFinished()) phase = Phase.FINISHED

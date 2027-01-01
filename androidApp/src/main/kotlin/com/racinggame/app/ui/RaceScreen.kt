@@ -129,7 +129,7 @@ private fun Hud(game: RaceGame) {
         Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 100.dp), Ink.yellow)
         if (game.showSteeringHint) {
             PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
-                Words("Slide here to steer. Long turns fill BOOST.\nRam rivals near the edge to shove them off.", 15.sp)
+                Words("Slide here to steer. Long turns fill BOOST.\nGift boxes hold melons to fire or grease to drop.", 15.sp)
             }
         }
         DriveButtons(game, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
@@ -266,6 +266,7 @@ private fun ordinal(place: Int): String = when (place) {
 private fun awardText(award: Award): String = when (award) {
     Award.WINNER -> "Actually won"
     Award.BULLY -> "Shoves people off"
+    Award.FOOD_FIGHTER -> "Plays with food"
     Award.MOST_HONKS -> "Honked at everyone"
     Award.WALL_HUGGER -> "Loves walls"
     Award.BUMPER_CAR -> "Bumper car"

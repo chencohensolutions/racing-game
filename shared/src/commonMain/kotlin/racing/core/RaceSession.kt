@@ -20,17 +20,22 @@ class RaceSession(val race: Race) {
     private val oldZ = FloatArray(poses.size)
     private val oldYaw = FloatArray(poses.size)
     private var waiting = 0f
-    private var honkWaiting = false
+    private val taps = KartInput()
 
     init {
         remember()
         blend(1f)
     }
 
-    /** Controls of the player's own kart. A honk is kept until the next step, so a quick tap always counts. */
-    fun setPlayerInput(kart: Int, steer: Float, boost: Boolean, honk: Boolean) {
-        if (honk) honkWaiting = true
-        race.inputs[kart].set(steer, boost, honkWaiting)
+    /** Controls of the player's own kart. Taps are kept until the next step, so a quick one always counts. */
+    fun setPlayerInput(kart: Int, steer: Float, boost: Boolean, honk: Boolean = false, punch: Boolean = false, useItem: Boolean = false) {
+        if (honk) taps.honk = true
+        if (punch) taps.punch = true
+        if (useItem) taps.useItem = true
+        val input = race.inputs[kart]
+        input.set(steer, boost, taps.honk)
+        input.punch = taps.punch
+        input.useItem = taps.useItem
     }
 
     fun advance(frameSeconds: Float) {
@@ -39,8 +44,8 @@ class RaceSession(val race: Race) {
         while (waiting >= Race.STEP) {
             remember()
             race.step()
-            honkWaiting = false
-            for (input in race.inputs) input.honk = false
+            taps.clearTaps()
+            for (input in race.inputs) input.clearTaps()
             waiting -= Race.STEP
         }
         blend(waiting / Race.STEP)
