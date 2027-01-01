@@ -19,13 +19,13 @@ class RaceTest {
     }
 
     @Test
-    fun computerDriversFinishInAboutTwoMinutes() {
+    fun computerDriversFinishInAboutThreeMinutes() {
         val race = Race(track, seed = 3, playerIds = emptySet())
         run(race)
         assertEquals(Phase.FINISHED, race.phase)
         val times = race.karts.map { it.finishTime }
-        assertTrue(times.min() > 100f, "Too fast: $times")
-        assertTrue(times.max() < 160f, "Too slow: $times")
+        assertTrue(times.min() > 120f, "Too fast: $times")
+        assertTrue(times.max() < 200f, "Too slow: $times")
     }
 
     @Test
@@ -113,8 +113,9 @@ class RaceTest {
 
     @Test
     fun boostIsFasterAndRunsOut() {
-        val race = Race(track, kartCount = 1)
-        repeat(60 * 5) { race.step() }
+        val flat = Track("flat", floatArrayOf(0f, 0f, 0f, 200f, 0f, 400f, -80f, 480f, -160f, 400f, -160f, 0f, -80f, -80f), 8.5f)
+        val race = Race(flat, kartCount = 1)
+        repeat(60 * 6) { race.step() }
         val kart = race.karts[0]
         val normal = kart.speed
         kart.boostMeter = 1f

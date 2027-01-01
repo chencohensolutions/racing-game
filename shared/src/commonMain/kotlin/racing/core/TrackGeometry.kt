@@ -31,28 +31,34 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
         bend
     }
 
+    private val shape = track.shape
+    private val corners = FloatArray(12)
+
     init {
-        ground(groundSize)
+        ground(track, groundSize)
         road(track)
         for (side in intArrayOf(-1, 1)) {
             kerb(track, side)
             grass(track, side)
+            rail(track, side)
         }
+        underside(track)
         positions = p.toArray()
         normals = n.toArray()
         colours = c.toArray()
         indices = ix.toIntArray()
     }
 
-    private fun ground(size: Float) {
+    private fun ground(track: Track, size: Float) {
         // A grid, not one huge square, so lighting stays precise everywhere.
         val cells = 32
         val cell = size * 2 / cells
         for (i in 0 until cells) for (j in 0 until cells) {
-            val x = Tracks.MIDDLE_X - size + i * cell
-            val z = Tracks.MIDDLE_Z - size + j * cell
+            val x = track.middleX - size + i * cell
+            val z = track.middleZ - size + j * cell
             val colour = if ((i + j) % 2 == 0) GRASS else GRASS_LIGHT
-            quad(x + cell, FIELD_Y, z, x, FIELD_Y, z, x + cell, FIELD_Y, z + cell, x, FIELD_Y, z + cell, colour)
+            floatArrayOf(x + cell, FIELD_Y, z, x, FIELD_Y, z, x + cell, FIELD_Y, z + cell, x, FIELD_Y, z + cell).copyInto(corners)
+            quad(colour)
         }
     }
 
@@ -76,33 +82,76 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
     private fun grass(track: Track, side: Int) {
         val edge = track.halfWidth + Track.KERB_WIDTH
         val flat = track.halfWidth + FLAT_GRASS
-        val low = track.halfWidth + SLOPE_END
+        val open = { i: Int -> !shape.looping[i] || !shape.looping[track.wrap(i + 1)] }
+        val flatEdge = Edge { flat * side to 0f }
+        // Under a hill the slope is longer, and it always ends in the field.
+        val lowEdge = Edge { i -> (flat + slopeWidth(shape.y[i])) * side to SLOPE_Y - shape.y[i] }
         if (side > 0) {
-            strip(track, edge, flat, 0f, 0f, GRASS_LIGHT) { true }
-            strip(track, flat, low, 0f, SLOPE_Y, GRASS_LIGHT) { true }
+            strip(track, edge, flat, 0f, 0f, GRASS_LIGHT, open)
+            strip(track, flatEdge, lowEdge, GRASS_LIGHT, open)
         } else {
-            strip(track, -flat, -edge, 0f, 0f, GRASS_LIGHT) { true }
-            strip(track, -low, -flat, SLOPE_Y, 0f, GRASS_LIGHT) { true }
+            strip(track, -flat, -edge, 0f, 0f, GRASS_LIGHT, open)
+            strip(track, lowEdge, flatEdge, GRASS_LIGHT, open)
+        }
+    }
+
+    /** Low walls that lead into a loop and go all the way round. */
+    private fun rail(track: Track, side: Int) {
+        val profile = listOf(0f to 0f, 0.06f to 1f, 0.16f to 1.1f, 0.4f to 1.1f, 0.5f to 1f, 0.56f to UNDER_Y)
+        for (k in 0 until profile.size - 1) {
+            val near = Edge { i -> (track.limit(i) + RAIL_GAP + profile[k].first) * side to profile[k].second }
+            val far = Edge { i -> (track.limit(i) + RAIL_GAP + profile[k + 1].first) * side to profile[k + 1].second }
+            for ((first, colour) in listOf(true to RAIL, false to WHITE)) {
+                val show = { i: Int -> !track.isOpen(i) && (i / 2 % 2 == 0) == first }
+                if (side > 0) strip(track, near, far, colour, show) else strip(track, far, near, colour, show)
+            }
+        }
+    }
+
+    /** The outside of a loop. */
+    private fun underside(track: Track) {
+        val half = track.halfWidth + 1f
+        val a = Edge { -half to UNDER_Y }
+        val b = Edge { half to UNDER_Y }
+        for ((first, colour) in listOf(true to RAIL, false to YELLOW)) {
+            strip(track, a, b, colour, { shape.looping[it] && (it / 3 % 2 == 0) == first }, below = true)
         }
     }
 
     /** A band along the track, from offset [a] to offset [b]. */
-    private fun strip(track: Track, a: Float, b: Float, ya: Float, yb: Float, colour: FloatArray, show: (Int) -> Boolean) {
+    private fun strip(track: Track, a: Float, b: Float, ya: Float, yb: Float, colour: FloatArray, show: (Int) -> Boolean) =
+        strip(track, { a to ya }, { b to yb }, colour, show)
+
+    /** One side of a band: its offset and its height above the road, for each sample. */
+    private fun interface Edge {
+        fun at(i: Int): Pair<Float, Float>
+    }
+
+    private fun strip(track: Track, from: Edge, to: Edge, colour: FloatArray, show: (Int) -> Boolean, below: Boolean = false) {
         for (i in 0 until track.count) {
             if (!show(i)) continue
             val j = track.wrap(i + 1)
+            val (a, ya) = from.at(i); val (b, yb) = to.at(i)
+            val (a2, ya2) = from.at(j); val (b2, yb2) = to.at(j)
             val ai = track.reach(i, a); val bi = track.reach(i, b)
-            val aj = track.reach(j, a); val bj = track.reach(j, b)
+            val aj = track.reach(j, a2); val bj = track.reach(j, b2)
             // In the middle of a tight turn there is no room left for this band.
             if (bi - ai < 0.01f || bj - aj < 0.01f) continue
-            quad(
-                track.x[i] + track.dirZ[i] * bi, yb, track.z[i] - track.dirX[i] * bi,
-                track.x[i] + track.dirZ[i] * ai, ya, track.z[i] - track.dirX[i] * ai,
-                track.x[j] + track.dirZ[j] * bj, yb, track.z[j] - track.dirX[j] * bj,
-                track.x[j] + track.dirZ[j] * aj, ya, track.z[j] - track.dirX[j] * aj,
-                colour,
-            )
+            corner(0, i, bi, yb)
+            corner(3, i, ai, ya)
+            corner(6, j, bj, yb2)
+            corner(9, j, aj, ya2)
+            quad(colour, below)
         }
+    }
+
+    private fun corner(at: Int, i: Int, offset: Float, y: Float) {
+        // Banks go straight down, not at a right angle to a sloping road.
+        val upright = y < UNDER_Y - 0.01f
+        val k = i * 3
+        corners[at] = shape.x[i] + shape.left[k] * offset + if (upright) 0f else shape.up[k] * y
+        corners[at + 1] = shape.y[i] + shape.left[k + 1] * offset + if (upright) y else shape.up[k + 1] * y
+        corners[at + 2] = shape.z[i] + shape.left[k + 2] * offset + if (upright) 0f else shape.up[k + 2] * y
     }
 
     /** The offset, cut off before the centre of a tight turn, where the band would fold over itself. */
@@ -132,28 +181,26 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
         }
     }
 
-    /** Corners in the order near left, near right, far left, far right, seen from above. */
-    private fun quad(
-        ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float,
-        cx: Float, cy: Float, cz: Float, dx: Float, dy: Float, dz: Float, colour: FloatArray,
-    ) {
-        val ux = cx - bx; val uy = cy - by; val uz = cz - bz
-        val vx = ax - dx; val vy = ay - dy; val vz = az - dz
+    /** Uses [corners], in the order near left, near right, far left, far right, seen from above. */
+    private fun quad(colour: FloatArray, below: Boolean = false) {
+        val q = corners
+        val ux = q[6] - q[3]; val uy = q[7] - q[4]; val uz = q[8] - q[5]
+        val vx = q[0] - q[9]; val vy = q[1] - q[10]; val vz = q[2] - q[11]
         var nx = uy * vz - uz * vy
         var ny = uz * vx - ux * vz
         var nz = ux * vy - uy * vx
-        val flip = if (ny < 0f) -1f else 1f
-        val size = flip * sqrt(nx * nx + ny * ny + nz * nz)
+        val size = sqrt(nx * nx + ny * ny + nz * nz) * if (below) -1f else 1f
         nx /= size; ny /= size; nz /= size
         val first = p.size / 3
-        p.add(ax, ay, az); p.add(bx, by, bz); p.add(cx, cy, cz); p.add(dx, dy, dz)
+        for (value in q) p.add(value)
         repeat(4) {
             n.add(nx, ny, nz)
             c.add(colour[0], colour[1], colour[2])
             c.add(1f)
         }
         // Counter-clockwise from above, so the top side is the visible one.
-        ix += listOf(first, first + 1, first + 2, first + 1, first + 3, first + 2)
+        ix += if (below) listOf(first, first + 2, first + 1, first + 1, first + 2, first + 3)
+        else listOf(first, first + 1, first + 2, first + 1, first + 3, first + 2)
     }
 
     private class FloatList {
@@ -172,16 +219,20 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
         /** The wide field lies lower than everything near the road. */
         const val FIELD_Y = -1f
 
-        /** Height of the grass this far from the edge of the road. */
-        fun groundHeight(fromEdge: Float): Float =
-            if (fromEdge <= FLAT_GRASS) 0f else maxOf(FIELD_Y, (fromEdge - FLAT_GRASS) / (SLOPE_END - FLAT_GRASS) * SLOPE_Y)
+        /** Height of the ground beside a road that is [road] high, this far from the edge of the road. */
+        fun groundHeight(fromEdge: Float, road: Float = 0f): Float =
+            if (fromEdge <= FLAT_GRASS) road
+            else maxOf(FIELD_Y, road + (fromEdge - FLAT_GRASS) / slopeWidth(road) * (SLOPE_Y - road))
+
+        private fun slopeWidth(road: Float) = 4f + road * 1.8f
 
         private const val ROAD_Y = Track.ROAD_HEIGHT
         private const val KERB_Y = Track.KERB_HEIGHT
         private const val LINE = 0.16f
         private const val START_ROWS = 2
         private const val FLAT_GRASS = 11f
-        private const val SLOPE_END = 15f
+        private const val UNDER_Y = -0.5f
+        private const val RAIL_GAP = 1.15f
 
         /** A little below the field, so the slope cuts through it cleanly. */
         private const val SLOPE_Y = -1.6f
@@ -190,6 +241,8 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
         private val ROAD = floatArrayOf(0.12f, 0.115f, 0.17f)
         private val WHITE = floatArrayOf(0.9f, 0.9f, 0.88f)
         private val DARK = floatArrayOf(0.02f, 0.02f, 0.03f)
+        private val RAIL = floatArrayOf(0.02f, 0.3f, 0.85f)
+        private val YELLOW = floatArrayOf(1f, 0.6f, 0.02f)
         private val KERB_RED = floatArrayOf(0.85f, 0.03f, 0.03f)
     }
 }

@@ -12,31 +12,39 @@ class Prop(val kind: PropKind, val x: Float, val y: Float, val z: Float, val yaw
 class TrackLayout(val track: Track, val props: List<Prop>)
 
 object Tracks {
-    internal const val MIDDLE_X = -131f
     private const val ARCH_SCALE = 1.5f
-    internal const val MIDDLE_Z = 20f
+    private const val LOOP_RADIUS = 15f
+    private const val LOOP_SHIFT = 20.5f
 
     /** How wide the hill model is at scale 1. */
     const val HILL_RADIUS = 1.5f
 
-    /** The first track: a long flat loop through green hills, past giant snacks. */
+    /** The first track: hills, jumps and two loops, past giant snacks. */
     fun donutHills(): TrackLayout {
         val track = Track(
             name = "Donut Hills",
+            // The flat plan, see [Track]. Both loops are on exact straights, one going north and one going south.
             controlPoints = floatArrayOf(
                 0f, 0f,
                 0f, 90f,
-                -6f, 160f,
-                -50f, 205f,
-                -105f, 190f,
-                -129f, 143f,
-                -167f, 115f,
-                -215f, 125f,
-                -262f, 95f,
-                -255f, 40f,
-                -205f, 12f,
-                -150f, 35f,
-                -95f, 45f,
+                0f, 170f,
+                0f, 276f,
+                0f, 346f,
+                -12f, 411f,
+                -60f, 453f,
+                -115f, 438f,
+                -142f, 394f,
+                -187f, 374f,
+                -234f, 380f,
+                -266f, 358f,
+                -275f, 316f,
+                -275f, 251f,
+                -275f, 145f,
+                -275f, 70f,
+                -257f, 20f,
+                -205f, 2f,
+                -150f, 32f,
+                -95f, 42f,
                 -60f, 5f,
                 -85f, -45f,
                 -145f, -55f,
@@ -49,6 +57,18 @@ object Tracks {
                 0f, -70f,
             ),
             halfWidth = 8.5f,
+            reliefs = listOf(
+                Jump(at = 78f, rise = 26f, fall = 18f, height = 3.4f),
+                Loop(at = 172f, radius = LOOP_RADIUS, shift = LOOP_SHIFT),
+                Hill(at = 308f, length = 110f, height = 8f),
+                Hill(at = 456f, length = 100f, height = 6f),
+                Loop(at = 842f, radius = LOOP_RADIUS, shift = LOOP_SHIFT),
+                Jump(at = 958f, rise = 26f, fall = 18f, height = 3.4f),
+                Hill(at = 1082f, length = 120f, height = 9f),
+                Hill(at = 1262f, length = 100f, height = 5f),
+                Hill(at = 1512f, length = 150f, height = 8f),
+                Jump(at = 1860f, rise = 26f, fall = 18f, height = 3.4f),
+            ),
         )
         return TrackLayout(track, scenery(track))
     }
@@ -59,12 +79,14 @@ object Tracks {
 
         fun beside(distance: Float, offset: Float, kind: PropKind, scale: Float, y: Float = 0f) {
             val i = track.indexAt(distance)
-            val px = track.x[i] + track.dirZ[i] * offset
-            val pz = track.z[i] - track.dirX[i] * offset
+            val shape = track.shape
+            if (!track.isOpen(i)) return
+            val px = shape.x[i] + track.dirZ[i] * offset
+            val pz = shape.z[i] - track.dirX[i] * offset
             if (kind != PropKind.DONUT_ARCH && !clearOfRoad(track, px, pz, 2.5f * scale)) return
             val yaw = atan2(track.dirX[i], track.dirZ[i])
             val distance = if (offset < 0f) -offset else offset
-            props += Prop(kind, px, y + TrackGeometry.groundHeight(distance - track.halfWidth) - if (offset == 0f) 0f else 0.2f, pz, yaw, scale)
+            props += Prop(kind, px, y + TrackGeometry.groundHeight(distance - track.halfWidth, shape.y[i]) - if (offset == 0f) 0f else 0.2f, pz, yaw, scale)
         }
 
         beside(14f, 0f, PropKind.DONUT_ARCH, ARCH_SCALE)
@@ -90,8 +112,8 @@ object Tracks {
             var distance = 190f
             do {
                 distance += 10f
-                val px = MIDDLE_X + sin(angle) * distance
-                val pz = MIDDLE_Z + cos(angle) * distance
+                val px = track.middleX + sin(angle) * distance
+                val pz = track.middleZ + cos(angle) * distance
                 val clear = clearOfRoad(track, px, pz, HILL_RADIUS * scale + 15f)
                 if (clear) props += Prop(PropKind.HILL, px, TrackGeometry.FIELD_Y, pz, 0f, scale)
             } while (!clear)
@@ -100,7 +122,7 @@ object Tracks {
             val angle = (k + 0.5f) / 12f * TWO_PI
             props += Prop(
                 PropKind.CLOUD,
-                MIDDLE_X + sin(angle) * 280f, 60f + random.next() * 30f, MIDDLE_Z + cos(angle) * 280f,
+                track.middleX + sin(angle) * 280f, 60f + random.next() * 30f, track.middleZ + cos(angle) * 280f,
                 angle, 8f + random.next() * 5f,
             )
         }
@@ -108,10 +130,12 @@ object Tracks {
     }
 
     private fun clearOfRoad(track: Track, px: Float, pz: Float, radius: Float): Boolean {
-        val i = track.nearest(px, pz, -1)
-        val dx = px - track.x[i]
-        val dz = pz - track.z[i]
         val needed = track.halfWidth + 1.2f + radius
-        return dx * dx + dz * dz > needed * needed
+        for (i in 0 until track.count) {
+            val dx = px - track.shape.x[i]
+            val dz = pz - track.shape.z[i]
+            if (dx * dx + dz * dz <= needed * needed) return false
+        }
+        return true
     }
 }

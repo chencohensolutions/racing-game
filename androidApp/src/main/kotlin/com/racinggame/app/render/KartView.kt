@@ -13,7 +13,7 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /** One kart on the screen, with all the silly movement that the race logic does not care about. */
-internal class KartView(private val transforms: TransformManager, model: FilamentAsset, private val number: Int) {
+internal class KartView(private val transforms: TransformManager, private val ground: Ground, model: FilamentAsset, private val number: Int) {
     // Keep entities, never instances: Filament moves instances around in memory, and an old one points at another object.
     private class Part(transforms: TransformManager, val entity: Int) {
         private val rest = transforms.getTransform(transforms.getInstance(entity), null)
@@ -55,14 +55,15 @@ internal class KartView(private val transforms: TransformManager, model: Filamen
         wasHigh = kart.height > 0.15f
         landing = ease(landing, 0f, 7f, seconds)
         val squash = landing * 0.3f * sin(landing * HALF_TURN)
-        transforms.setTransform(
-            transforms.getInstance(root),
+        ground.place(
+            root,
             matrix.set(
-                pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw,
+                pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw, pitch = pose.pitch * cos(pose.yaw - kart.roadYaw),
                 scaleX = 1f + squash - stretch * 0.4f,
                 scaleY = 1f - squash - stretch * 0.4f,
                 scaleZ = 1f + squash + stretch,
             ),
+            pose.sample,
         )
         val roll = rollOf(kart)
         val upsideDown = (1f - cos(roll)) / 2f

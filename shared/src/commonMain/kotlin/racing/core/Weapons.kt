@@ -10,7 +10,7 @@ import kotlin.math.sqrt
 enum class Item(val uses: Int) { NONE(0), MELON(3), GREASE(2) }
 
 /** A gift box on the road. After somebody takes it, a new one appears in the same place a little later. */
-class GiftBox(val x: Float, val z: Float) {
+class GiftBox(val x: Float, val z: Float, val sample: Int) {
     internal var wait = 0f
     val isThere: Boolean get() = wait <= 0f
 }
@@ -26,7 +26,7 @@ class Melon {
     var age = 0f; internal set
     internal var speed = 0f
     internal var owner = -1
-    internal var sample = 0
+    var sample = 0; internal set
 }
 
 /** A puddle of grease. */
@@ -35,6 +35,7 @@ class Puddle {
     var x = 0f; internal set
     var z = 0f; internal set
     var age = 0f; internal set
+    var sample = 0; internal set
     internal var owner = -1
 }
 
@@ -54,7 +55,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             val i = track.indexAt((row + 0.6f) * track.length / rows)
             BOX_OFFSETS.map { share ->
                 val offset = share * track.halfWidth
-                GiftBox(track.x[i] + track.dirZ[i] * offset, track.z[i] - track.dirX[i] * offset)
+                GiftBox(track.x[i] + track.dirZ[i] * offset, track.z[i] - track.dirX[i] * offset, i)
             }
         }
     }
@@ -142,6 +143,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         puddle.active = true
         puddle.age = 0f
         puddle.owner = kart.id
+        puddle.sample = kart.sample
         puddle.x = kart.x - sin(kart.yaw) * 3f
         puddle.z = kart.z - cos(kart.yaw) * 3f
         race.events.add(EventType.GREASE, kart.id)

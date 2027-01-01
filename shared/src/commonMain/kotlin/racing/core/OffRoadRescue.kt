@@ -1,6 +1,7 @@
 package racing.core
 
 import kotlin.math.abs
+import kotlin.math.atan
 import kotlin.math.atan2
 import kotlin.math.sign
 import kotlin.math.sqrt
@@ -45,6 +46,8 @@ internal object OffRoadRescue {
             kart.yaw = wrapAngle(kart.yaw + wrapAngle(kart.roadYaw - kart.yaw) * minOf(1f, 14f * dt))
         }
         KartPhysics.follow(kart, track)
+        kart.slope = track.slopeAt(kart.x, kart.z, kart.sample)
+        kart.tilt = atan(kart.slope)
         kart.speed = 0f
         if (kart.outProgress < 1f) return
         when (kart.outStage) {
@@ -96,7 +99,7 @@ internal object OffRoadRescue {
     private fun keepInside(kart: Kart, track: Track) {
         val i = kart.sample
         val offset = track.offsetAt(kart.x, kart.z, i)
-        val extra = abs(offset) - (track.halfWidth + Track.GRASS_WIDTH)
+        val extra = abs(offset) - track.limit(i)
         if (extra <= 0f) return
         kart.x -= track.dirZ[i] * sign(offset) * extra
         kart.z += track.dirX[i] * sign(offset) * extra

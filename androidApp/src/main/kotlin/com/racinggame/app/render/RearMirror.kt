@@ -9,14 +9,17 @@ import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import com.racinggame.app.ScreenArea
 import racing.core.KartPose
+import racing.core.Track
 import kotlin.math.cos
 import kotlin.math.sin
 
 /** The rear-view mirror: a second, simpler look at the same scene, flipped left to right like a real mirror. */
-internal class RearMirror(private val engine: Engine, scene: Scene, colours: ColorGrading) {
+internal class RearMirror(private val engine: Engine, scene: Scene, colours: ColorGrading, private val track: Track) {
     private val cameraEntity = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
     val view: View = engine.createView()
+    private val eye = FloatArray(16)
+    private val target = FloatArray(16)
 
     init {
         camera.setExposure(16f, 1f / 125f, 100f)
@@ -34,11 +37,15 @@ internal class RearMirror(private val engine: Engine, scene: Scene, colours: Col
         view.viewport = Viewport(area.left, screenHeight - area.top - area.height, area.width, area.height)
         val s = sin(yaw)
         val c = cos(yaw)
-        val x = (pose.x - s * 2.2f).toDouble()
-        val z = (pose.z - c * 2.2f).toDouble()
-        val y = pose.y + 2.1
+        val y = pose.y + 2.1f
+        track.toWorld(pose.x - s * 2.2f, y, pose.z - c * 2.2f, pose.sample, eye)
+        track.toWorld(pose.x - s * 12.2f, y - 1f, pose.z - c * 12.2f, pose.sample, target)
         camera.setProjection(27.0, area.width.toDouble() / area.height, 0.5, 600.0, Camera.Fov.VERTICAL)
-        camera.lookAt(x, y, z, x - s * 10.0, y - 1.0, z - c * 10.0, 0.0, 1.0, 0.0)
+        camera.lookAt(
+            eye[12].toDouble(), eye[13].toDouble(), eye[14].toDouble(),
+            target[12].toDouble(), target[13].toDouble(), target[14].toDouble(),
+            eye[4].toDouble(), eye[5].toDouble(), eye[6].toDouble(),
+        )
     }
 
     fun destroy() {

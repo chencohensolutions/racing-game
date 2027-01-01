@@ -1,11 +1,17 @@
 package racing.core
 
-/** Where to draw a kart, blended between two race steps. */
+import kotlin.math.atan
+
+/** Where to draw a kart on the flat plan, blended between two race steps. [Track.toWorld] gives the real place. */
 class KartPose {
     var x = 0f; internal set
     var y = 0f; internal set
     var z = 0f; internal set
     var yaw = 0f; internal set
+
+    /** How far the nose points down compared with the road, in radians. */
+    var pitch = 0f; internal set
+    var sample = 0; internal set
 }
 
 /**
@@ -18,6 +24,7 @@ class RaceSession(val race: Race) {
     private val oldX = FloatArray(poses.size)
     private val oldY = FloatArray(poses.size)
     private val oldZ = FloatArray(poses.size)
+    private val oldPitch = FloatArray(poses.size)
     private val oldYaw = FloatArray(poses.size)
     private var waiting = 0f
     private val taps = KartInput()
@@ -58,6 +65,7 @@ class RaceSession(val race: Race) {
             oldY[i] = kart.height + kart.ground
             oldZ[i] = kart.z
             oldYaw[i] = kart.yaw
+            oldPitch[i] = pitchOf(kart)
         }
     }
 
@@ -69,8 +77,12 @@ class RaceSession(val race: Race) {
             pose.y = oldY[i] + (kart.height + kart.ground - oldY[i]) * t
             pose.z = oldZ[i] + (kart.z - oldZ[i]) * t
             pose.yaw = wrapAngle(oldYaw[i] + wrapAngle(kart.yaw - oldYaw[i]) * t)
+            pose.pitch = oldPitch[i] + (pitchOf(kart) - oldPitch[i]) * t
+            pose.sample = kart.sample
         }
     }
+
+    private fun pitchOf(kart: Kart) = atan(kart.slope) - kart.tilt
 
     private companion object {
         const val MAX_FRAME = 0.1f

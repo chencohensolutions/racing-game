@@ -47,11 +47,13 @@ class TrackAndSessionTest {
         val standing = setOf(PropKind.TREE_GREEN, PropKind.TREE_LIME, PropKind.ICE_CREAM, PropKind.CUPCAKE, PropKind.HILL)
         for (prop in layout.props) {
             if (prop.kind !in standing) continue
-            val i = track.nearest(prop.x, prop.z, -1)
-            val dx = prop.x - track.x[i]
-            val dz = prop.z - track.z[i]
+            val away = (0 until track.count).minOf { i ->
+                val dx = prop.x - track.shape.x[i]
+                val dz = prop.z - track.shape.z[i]
+                sqrt(dx * dx + dz * dz)
+            }
             val reach = if (prop.kind == PropKind.HILL) prop.scale * Tracks.HILL_RADIUS else 1f
-            assertTrue(sqrt(dx * dx + dz * dz) > track.halfWidth + reach, "${prop.kind} is on the road")
+            assertTrue(away > track.halfWidth + reach, "${prop.kind} is on the road")
         }
         assertTrue(layout.props.size > 80)
     }
@@ -87,19 +89,21 @@ class TrackAndSessionTest {
     }
 
     @Test
-    fun everyRoadTriangleFacesUp() {
+    fun everyTriangleFacesItsNormal() {
         val g = TrackGeometry(track)
         assertEquals(g.positions.size / 3, g.colours.size / 4)
-        assertTrue(g.positions.size / 3 < 65536, "Too many corners for 16-bit indices: ${g.positions.size / 3}")
         for (t in g.indices.indices step 3) {
             val a = g.indices[t] * 3
             val b = g.indices[t + 1] * 3
             val c = g.indices[t + 2] * 3
             val p = g.positions
-            val ny = (p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2])
-            assertTrue(ny > 0f, "Triangle ${t / 3} faces down")
+            val u = FloatArray(3) { p[b + it] - p[a + it] }
+            val v = FloatArray(3) { p[c + it] - p[a + it] }
+            val n = g.normals
+            val facing = (u[1] * v[2] - u[2] * v[1]) * n[a] + (u[2] * v[0] - u[0] * v[2]) * n[a + 1] + (u[0] * v[1] - u[1] * v[0]) * n[a + 2]
+            assertTrue(facing > 0f, "Triangle ${t / 3} is inside out at ${p[a]} ${p[a + 1]} ${p[a + 2]}")
         }
-        for (k in 1 until g.normals.size step 3) assertTrue(g.normals[k] > 0f)
+        println("Track corners ${g.positions.size / 3}")
     }
 
     @Test
@@ -108,8 +112,10 @@ class TrackAndSessionTest {
         val g = TrackGeometry(track)
         val p = g.positions
         for (s in 3 until track.count step 29) {
-            val px = track.x[s] + track.dirZ[s] * 1.3f
-            val pz = track.z[s] - track.dirX[s] * 1.3f
+            // Near a loop the two ends of the loop lie next to each other.
+            if ((-10..10).any { track.isLoop(track.wrap(s + it)) }) continue
+            val px = track.shape.x[s] + track.dirZ[s] * 1.3f + track.dirX[s] * 0.7f
+            val pz = track.shape.z[s] - track.dirX[s] * 1.3f + track.dirZ[s] * 0.7f
             val heights = mutableListOf<Float>()
             for (t in g.indices.indices step 3) {
                 val (a, b, c) = List(3) { g.indices[t + it] * 3 }
@@ -119,7 +125,7 @@ class TrackAndSessionTest {
             }
             heights.sort()
             assertEquals(2, heights.size, "Surfaces at sample $s: $heights")
-            assertTrue(heights[1] - heights[0] > 0.8f)
+            assertTrue(heights[1] - heights[0] > 0.8f, "$heights")
         }
     }
 

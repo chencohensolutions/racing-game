@@ -1,6 +1,7 @@
 package racing.core
 
 import kotlin.math.abs
+import kotlin.math.atan
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sign
@@ -79,6 +80,15 @@ class Kart(val id: Int) {
     var height = 0f; internal set
     var face = Face.HAPPY; internal set
 
+    /** Metres up for each metre ahead, of the road under the kart. */
+    var slope = 0f; internal set
+
+    /** How far the nose points up, in radians. In the air it follows the flight, not the road. */
+    var tilt = 0f; internal set
+
+    /** The nearest sample of the track. */
+    var sample = 0; internal set
+
     var place = 1; internal set
     var finished = false; internal set
     var finishTime = 0f; internal set
@@ -122,7 +132,8 @@ class Kart(val id: Int) {
     internal var shovedBy = -1
     internal var catchUp = 1f
     internal var faceTime = 0f
-    internal var sample = 0
+    internal var inLoop = false
+    internal var airTime = 0f
     internal var topSpeed = KartRules.TOP_SPEED
 
     internal fun show(newFace: Face, seconds: Float) {
@@ -183,6 +194,9 @@ internal object KartRules {
 
 /** Moves one kart by one fixed step. */
 internal object KartPhysics {
+    private const val LOOP_SPEED = 8f
+    private const val BIG_AIR_SECONDS = 0.65f
+
     fun step(kart: Kart, input: KartInput, track: Track, dt: Float, meterBonus: Float, events: RaceEvents) {
         kart.faceTime -= dt
         if (kart.faceTime <= 0f) kart.face = Face.HAPPY
@@ -202,8 +216,6 @@ internal object KartPhysics {
         kart.x += kart.vx * dt
         kart.z += kart.vz * dt
         bounceOnGrass(kart, dt)
-        hop(kart, dt)
-
         kart.burst = maxOf(0f, kart.burst - dt)
         kart.slippery = maxOf(0f, kart.slippery - dt)
         kart.swirl = maxOf(0f, kart.swirl - dt)
@@ -213,6 +225,10 @@ internal object KartPhysics {
         kart.safe = maxOf(0f, kart.safe - dt)
 
         follow(kart, track)
+        rideHills(kart, track, dt)
+        val airTime = kart.airTime
+        hop(kart, dt)
+        land(kart, airTime, dt, events)
         touchSurface(kart, track, dt)
         bounceOffWall(kart, track, events)
         trackProgress(kart, track, dt)
@@ -227,6 +243,8 @@ internal object KartPhysics {
         kart.yaw = atan2(track.dirX[i], track.dirZ[i])
         kart.roadYaw = kart.yaw
         kart.spin = 0f
+        kart.slope = track.slopeAt(kart.x, kart.z, i)
+        kart.tilt = atan(kart.slope)
         setSpeed(kart, 0f)
         val along = track.distanceAt(kart.x, kart.z, i)
         kart.travelled = if (distance < 0f) along - track.length else along
@@ -264,6 +282,8 @@ internal object KartPhysics {
             }
             val fast = kart.boosting || kart.burst > 0f
             var target = kart.topSpeed * kart.catchUp * (1f - 0.1f * abs(kart.steer)) + if (fast) KartRules.BOOST_SPEED else 0f
+            if (kart.inLoop) target += LOOP_SPEED
+            target *= 1f - 0.45f * kart.slope
             if (kart.onGrass) target *= KartRules.GRASS_SPEED
             if (kart.recovering) target *= 0.5f
             ahead = approach(ahead, target, (if (fast) KartRules.BOOST_ACCELERATION else KartRules.ACCELERATION) * dt)
@@ -303,6 +323,29 @@ internal object KartPhysics {
         kart.riseSpeed = 3.6f + 1.8f * sin(kart.x * 1.3f + kart.z * 0.7f)
     }
 
+    /** The road falls away under a fast kart after a ramp, and then the kart flies. */
+    private fun rideHills(kart: Kart, track: Track, dt: Float) {
+        val slope = track.slopeAt(kart.x, kart.z, kart.sample)
+        val along = kart.vx * track.dirX[kart.sample] + kart.vz * track.dirZ[kart.sample]
+        if (!kart.isOut) kart.riseSpeed -= (slope - kart.slope) * along
+        kart.slope = slope
+        kart.inLoop = track.isLoop(kart.sample)
+        val flying = kart.height > 0.05f
+        val wanted = if (flying) atan2(kart.riseSpeed + slope * along, maxOf(8f, along)) else atan(slope)
+        kart.tilt += (wanted - kart.tilt) * minOf(1f, (if (flying) 4f else 16f) * dt)
+    }
+
+    private fun land(kart: Kart, airTime: Float, dt: Float, events: RaceEvents) {
+        if (kart.height > 0f) {
+            kart.airTime += dt
+            return
+        }
+        kart.airTime = 0f
+        if (airTime < BIG_AIR_SECONDS || kart.swirling) return
+        kart.boostMeter = minOf(1f, kart.boostMeter + 0.15f)
+        events.add(EventType.BIG_AIR, kart.id)
+    }
+
     private fun touchSurface(kart: Kart, track: Track, dt: Float) {
         val side = abs(track.offsetAt(kart.x, kart.z, kart.sample))
         kart.onGrass = side > track.halfWidth + Track.KERB_WIDTH
@@ -316,7 +359,7 @@ internal object KartPhysics {
 
     /** True when a shoved kart has crossed the edge of the road. */
     fun isOverTheEdge(kart: Kart, track: Track): Boolean =
-        kart.shoved > 0f && !kart.isOut && abs(track.offsetAt(kart.x, kart.z, kart.sample)) > track.halfWidth + 0.4f
+        kart.shoved > 0f && !kart.isOut && track.isOpen(kart.sample) && abs(track.offsetAt(kart.x, kart.z, kart.sample)) > track.halfWidth + 0.4f
 
     private fun updateDrift(kart: Kart, steer: Float, dt: Float, events: RaceEvents) {
         if (kart.drift == 0) {
@@ -359,7 +402,10 @@ internal object KartPhysics {
     }
 
     fun hop(kart: Kart, dt: Float) {
-        if (kart.height <= 0f && kart.riseSpeed <= 0f) return
+        if (kart.height <= 0f && kart.riseSpeed <= 0f) {
+            kart.riseSpeed = 0f
+            return
+        }
         kart.riseSpeed -= KartRules.GRAVITY * dt
         kart.height += kart.riseSpeed * dt
         if (kart.height <= 0f) {
@@ -372,7 +418,7 @@ internal object KartPhysics {
     private fun bounceOffWall(kart: Kart, track: Track, events: RaceEvents) {
         val i = kart.sample
         val offset = track.offsetAt(kart.x, kart.z, i)
-        val limit = track.halfWidth + Track.GRASS_WIDTH
+        val limit = track.limit(i)
         if (abs(offset) <= limit) return
 
         val side = sign(offset)

@@ -5,8 +5,9 @@ import kotlin.math.ceil
 import kotlin.math.sqrt
 
 /**
- * A closed track on the ground plane, sampled at equal distances along its centre line.
+ * A closed track, drawn flat and sampled at equal distances along its centre line.
  *
+ * All driving happens on this flat plan. [toWorld] turns a place on it into the real road with its hills and loops.
  * Axes match the 3D views: x and z are on the ground, y is up. Facing +z, left is +x.
  */
 class Track(
@@ -14,6 +15,7 @@ class Track(
     controlPoints: FloatArray,
     val halfWidth: Float,
     spacing: Float = 2f,
+    reliefs: List<Relief> = emptyList(),
 ) {
     val count: Int
     val length: Float
@@ -26,6 +28,8 @@ class Track(
     /** Unit direction of travel at each sample. */
     val dirX: FloatArray
     val dirZ: FloatArray
+
+    internal val shape: TrackShape
 
     init {
         require(controlPoints.size % 2 == 0 && controlPoints.size >= 8) { "A track needs at least 4 points" }
@@ -63,6 +67,7 @@ class Track(
             dirX[i] = dx / d
             dirZ[i] = dz / d
         }
+        shape = TrackShape(this, reliefs)
     }
 
     fun wrap(index: Int): Int = ((index % count) + count) % count
@@ -95,6 +100,31 @@ class Track(
     /** Sideways distance from the centre line. Positive is left of the direction of travel. */
     fun offsetAt(px: Float, pz: Float, i: Int): Float =
         (px - x[i]) * dirZ[i] - (pz - z[i]) * dirX[i]
+
+    /** The middle of the real track. */
+    val middleX: Float get() = (shape.x.min() + shape.x.max()) / 2
+    val middleZ: Float get() = (shape.z.min() + shape.z.max()) / 2
+
+    /** How far from the centre line a kart can go here. */
+    fun limit(i: Int): Float = shape.limit[i]
+
+    fun isLoop(i: Int): Boolean = shape.looping[i]
+
+    /** True where there is open grass beside the road, without rails. */
+    fun isOpen(i: Int): Boolean = shape.limit[i] >= halfWidth + GRASS_WIDTH
+
+    /** Metres up for each metre ahead, at a point near sample [i]. */
+    fun slopeAt(px: Float, pz: Float, i: Int): Float {
+        val t = ((px - x[i]) * dirX[i] + (pz - z[i]) * dirZ[i]) / step
+        val j = wrap(if (t < 0f) i - 1 else i + 1)
+        return shape.slope[i] + (shape.slope[j] - shape.slope[i]) * minOf(1f, abs(t))
+    }
+
+    /**
+     * Where a place on the flat plan is on the real road. [height] is above the road surface, and [hint] is a sample close by.
+     * Fills [out] with a 4x4 matrix, column by column: how directions on the plan turn, and the real place.
+     */
+    fun toWorld(px: Float, height: Float, pz: Float, hint: Int, out: FloatArray) = shape.toWorld(px, height, pz, hint, out)
 
     /** How sharply the track turns around sample [i], in radians per metre. Left is positive. */
     fun curvature(i: Int): Float {

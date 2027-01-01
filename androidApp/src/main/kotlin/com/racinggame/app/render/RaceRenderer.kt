@@ -60,7 +60,7 @@ class RaceRenderer(
     private val view = engine.createView()
     private val cameraEntity = EntityManager.get().create()
     private val camera = engine.createCamera(cameraEntity)
-    private val chase = ChaseCamera(camera)
+    private val chase = ChaseCamera(camera, game.layout.track)
     private val sun = EntityManager.get().create()
     private val colours = ColorGrading.Builder()
         .toneMapper(ToneMapper.PBRNeutral())
@@ -72,7 +72,8 @@ class RaceRenderer(
     private val sky = KTX1Loader.createSkybox(engine, files.readBuffer("environment/sky_skybox.ktx"))
     private val track = TrackMesh(engine, scene, files, TrackGeometry(game.layout.track))
     private val models = Models(engine, scene, files)
-    private val mirror = RearMirror(engine, scene, colours)
+    private val mirror = RearMirror(engine, scene, colours, game.layout.track)
+    private val ground = Ground(engine.transformManager, game.layout.track)
     private val karts: List<KartView>
     private val puffs: Puffs
     private val juice: Puffs
@@ -85,10 +86,10 @@ class RaceRenderer(
         placeScenery()
         val kartModels = game.race.karts.map { models.load("kart_${it.id}") }
         val smoke = models.loadMany("puff", PUFFS, shadows = false)
-        karts = kartModels.mapIndexed { i, model -> KartView(engine.transformManager, model, i) }
-        puffs = Puffs(engine.transformManager, smoke)
-        juice = Puffs(engine.transformManager, models.loadMany("juice", JUICE, shadows = false))
-        weapons = WeaponsView(engine.transformManager, models, game.race.weapons, karts.size)
+        karts = kartModels.mapIndexed { i, model -> KartView(engine.transformManager, ground, model, i) }
+        puffs = Puffs(ground, smoke)
+        juice = Puffs(ground, models.loadMany("juice", JUICE, shadows = false))
+        weapons = WeaponsView(ground, models, game.race.weapons, karts.size)
 
         game.onEvent = ::onEvent
         game.ready = false
@@ -146,7 +147,6 @@ class RaceRenderer(
             shownSession = session
             chase.restart()
         }
-        val transforms = engine.transformManager
         for (i in karts.indices) karts[i].update(session.race.karts[i], session.poses[i], seconds)
         puffs.update(session.race.karts, session.poses, seconds)
         juice.fade(seconds)

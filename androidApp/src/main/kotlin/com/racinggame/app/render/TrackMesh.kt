@@ -16,6 +16,7 @@ import com.google.android.filament.VertexBuffer.VertexAttribute
 import racing.core.TrackGeometry
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -37,7 +38,6 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
         hills.setParameter("roughness", 1f)
 
         val count = shape.positions.size / 3
-        check(count <= 65536) { "The track needs 32-bit indices" }
         vertices = VertexBuffer.Builder()
             .vertexCount(count)
             .bufferCount(1)
@@ -49,21 +49,30 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
             .build(engine)
         vertices.setBufferAt(engine, 0, pack(shape, count))
 
-        val order = ByteBuffer.allocateDirect(shape.indices.size * 2).order(ByteOrder.nativeOrder())
-        for (i in shape.indices) order.putShort(i.toShort())
+        val order = ByteBuffer.allocateDirect(shape.indices.size * 4).order(ByteOrder.nativeOrder())
+        for (i in shape.indices) order.putInt(i)
         order.flip()
-        indices = IndexBuffer.Builder().indexCount(shape.indices.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+        indices = IndexBuffer.Builder().indexCount(shape.indices.size).bufferType(IndexBuffer.Builder.IndexType.UINT).build(engine)
         indices.setBuffer(engine, order)
 
         RenderableManager.Builder(1)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertices, indices)
             .material(0, material.defaultInstance)
-            .boundingBox(Box(-58f, 0f, 22f, 430f, 1f, 430f))
+            .boundingBox(shape.box())
             .culling(false)
             .castShadows(false)
             .receiveShadows(true)
             .build(engine, entity)
         scene.addEntity(entity)
+    }
+
+    private fun TrackGeometry.box(): Box {
+        val low = FloatArray(3) { axis -> (axis until positions.size step 3).minOf { positions[it] } }
+        val high = FloatArray(3) { axis -> (axis until positions.size step 3).maxOf { positions[it] } }
+        return Box(
+            (low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2,
+            (high[0] - low[0]) / 2, (high[1] - low[1]) / 2, (high[2] - low[2]) / 2,
+        )
     }
 
     private fun pack(shape: TrackGeometry, count: Int): ByteBuffer {
@@ -75,10 +84,12 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
             val ny = shape.normals[i * 3 + 1]
             val nz = shape.normals[i * 3 + 2]
             // Any direction along the surface works, because there are no textures.
-            val size = sqrt(nx * nx + ny * ny)
-            val tx = ny / size
-            val ty = -nx / size
-            MathUtils.packTangentFrame(tx, ty, 0f, -nz * ty, nz * tx, nx * ty - ny * tx, nx, ny, nz, frame)
+            val flat = abs(nz) > 0.9f
+            val size = if (flat) sqrt(nz * nz + ny * ny) else sqrt(nx * nx + ny * ny)
+            val tx = if (flat) 0f else ny / size
+            val ty = if (flat) nz / size else -nx / size
+            val tz = if (flat) -ny / size else 0f
+            MathUtils.packTangentFrame(tx, ty, tz, ny * tz - nz * ty, nz * tx - nx * tz, nx * ty - ny * tx, nx, ny, nz, frame)
             for (value in frame) out.putShort((value * 32767f).roundToInt().toShort())
             for (k in 0..3) out.put((shape.colours[i * 4 + k] * 255f).roundToInt().toByte())
         }

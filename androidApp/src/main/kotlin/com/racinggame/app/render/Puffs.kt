@@ -1,6 +1,5 @@
 package com.racinggame.app.render
 
-import com.google.android.filament.TransformManager
 import com.google.android.filament.gltfio.FilamentInstance
 import racing.core.EventType
 import racing.core.GameRandom
@@ -11,11 +10,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Fat cartoon smoke: solid white balls that pop up, grow and shrink away. Cheaper than see-through smoke. */
-internal class Puffs(private val transforms: TransformManager, copies: List<FilamentInstance>) {
+internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>) {
     private class Puff(val entity: Int) {
         var x = 0f; var y = 0f; var z = 0f
         var speedX = 0f; var speedY = 0f; var speedZ = 0f
         var age = 1f; var life = 1f; var size = 1f
+        var sample = 0
     }
 
     private val puffs = copies.map { Puff(it.root) }
@@ -50,7 +50,7 @@ internal class Puffs(private val transforms: TransformManager, copies: List<Fila
             val t = puff.age / puff.life
             // Pops up quickly, then shrinks.
             val size = puff.size * if (t < 0.3f) 0.4f + t * 2f else (1f - t) / 0.7f
-            transforms.setTransform(transforms.getInstance(puff.entity), matrix.set(puff.x, puff.y, puff.z, scaleX = size.coerceAtLeast(0.02f)))
+            ground.place(puff.entity, matrix.set(puff.x, puff.y, puff.z, scaleX = size.coerceAtLeast(0.02f)), puff.sample)
         }
     }
 
@@ -90,6 +90,7 @@ internal class Puffs(private val transforms: TransformManager, copies: List<Fila
         next = (next + 1) % puffs.size
         val s = sin(pose.yaw)
         val c = cos(pose.yaw)
+        puff.sample = pose.sample
         puff.x = pose.x + c * side + s * ahead
         puff.y = pose.y + 0.35f
         puff.z = pose.z - s * side + c * ahead
@@ -103,6 +104,6 @@ internal class Puffs(private val transforms: TransformManager, copies: List<Fila
 
     private fun hide(puff: Puff) {
         puff.age = puff.life
-        transforms.setTransform(transforms.getInstance(puff.entity), matrix.set(0f, -500f, 0f, scaleX = 0.02f))
+        ground.hide(puff.entity)
     }
 }
