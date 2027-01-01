@@ -1,0 +1,104 @@
+package racing.core
+
+import kotlin.math.abs
+import kotlin.math.sqrt
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class TrackAndSessionTest {
+    private val layout = Tracks.donutHills()
+    private val track = layout.track
+
+    @Test
+    fun samplesAreEvenlySpacedAndTheLoopCloses() {
+        for (i in 0 until track.count) {
+            val n = track.wrap(i + 1)
+            val dx = track.x[n] - track.x[i]
+            val dz = track.z[n] - track.z[i]
+            assertTrue(abs(sqrt(dx * dx + dz * dz) - track.step) < 0.1f, "Gap at $i")
+        }
+    }
+
+    @Test
+    fun theRoadNeverFoldsOrTouchesItself() {
+        for (i in 0 until track.count) {
+            assertTrue(abs(track.curvature(i)) * track.halfWidth < 0.75f, "Turn too tight at $i: ${track.curvature(i)}")
+            for (j in 0 until track.count) {
+                val apart = minOf(abs(i - j), track.count - abs(i - j)) * track.step
+                if (apart < 40f) continue
+                val dx = track.x[i] - track.x[j]
+                val dz = track.z[i] - track.z[j]
+                assertTrue(sqrt(dx * dx + dz * dz) > track.halfWidth * 2 + 3f, "Road touches itself at $i and $j")
+            }
+        }
+    }
+
+    @Test
+    fun leftIsPositive() {
+        val i = 10
+        val px = track.x[i] + track.dirZ[i] * 2f
+        val pz = track.z[i] - track.dirX[i] * 2f
+        assertTrue(abs(track.offsetAt(px, pz, i) - 2f) < 0.01f)
+    }
+
+    @Test
+    fun sceneryKeepsOffTheRoad() {
+        val standing = setOf(PropKind.TREE_GREEN, PropKind.TREE_LIME, PropKind.ICE_CREAM, PropKind.CUPCAKE, PropKind.HILL)
+        for (prop in layout.props) {
+            if (prop.kind !in standing) continue
+            val i = track.nearest(prop.x, prop.z, -1)
+            val dx = prop.x - track.x[i]
+            val dz = prop.z - track.z[i]
+            val reach = if (prop.kind == PropKind.HILL) prop.scale * Tracks.HILL_RADIUS else 1f
+            assertTrue(sqrt(dx * dx + dz * dz) > track.halfWidth + reach, "${prop.kind} is on the road")
+        }
+        assertTrue(layout.props.size > 80)
+    }
+
+    @Test
+    fun raceRunsTheSameAtAnyFrameRate() {
+        fun place(frame: Float): Float {
+            val session = RaceSession(Race(track, seed = 4, playerIds = emptySet()))
+            var steps = 0f
+            while (steps < 20f) { session.advance(frame); steps += frame }
+            return session.race.karts[3].travelled
+        }
+        assertTrue(abs(place(1f / 120f) - place(1f / 45f)) < 1f)
+    }
+
+    @Test
+    fun aQuickHonkIsNeverLost() {
+        val session = RaceSession(Race(track))
+        session.advance(0.1f)
+        while (session.race.phase == Phase.COUNTDOWN) session.advance(0.1f)
+        session.setPlayerInput(0, 0f, boost = false, honk = true)
+        session.advance(0.001f)
+        session.setPlayerInput(0, 0f, boost = false, honk = false)
+        session.advance(0.02f)
+        assertEquals(1, session.race.karts[0].stats.honks)
+    }
+
+    @Test
+    fun aLongPauseDoesNotSkipTheRaceAhead() {
+        val session = RaceSession(Race(track))
+        session.advance(600f)
+        assertEquals(Phase.COUNTDOWN, session.race.phase)
+    }
+
+    @Test
+    fun everyRoadTriangleFacesUp() {
+        val g = TrackGeometry(track)
+        assertEquals(g.positions.size / 3, g.colours.size / 4)
+        assertTrue(g.positions.size / 3 < 65536, "Too many corners for 16-bit indices: ${g.positions.size / 3}")
+        for (t in g.indices.indices step 3) {
+            val a = g.indices[t] * 3
+            val b = g.indices[t + 1] * 3
+            val c = g.indices[t + 2] * 3
+            val p = g.positions
+            val ny = (p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2])
+            assertTrue(ny > 0f, "Triangle ${t / 3} faces down")
+        }
+        for (k in 1 until g.normals.size step 3) assertTrue(g.normals[k] > 0f)
+    }
+}

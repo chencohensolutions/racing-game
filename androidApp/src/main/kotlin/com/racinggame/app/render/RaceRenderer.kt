@@ -1,0 +1,243 @@
+package com.racinggame.app.render
+
+import android.content.Context
+import android.view.Choreographer
+import android.view.HapticFeedbackConstants
+import android.view.Surface
+import android.view.SurfaceView
+import com.google.android.filament.Colors
+import com.google.android.filament.ColorGrading
+import com.google.android.filament.Engine
+import com.google.android.filament.EntityManager
+import com.google.android.filament.Fence
+import com.google.android.filament.LightManager
+import com.google.android.filament.SwapChain
+import com.google.android.filament.ToneMapper
+import com.google.android.filament.View
+import com.google.android.filament.Viewport
+import com.google.android.filament.android.DisplayHelper
+import com.google.android.filament.android.UiHelper
+import com.google.android.filament.gltfio.Gltfio
+import com.google.android.filament.utils.KTX1Loader
+import com.google.android.filament.utils.Utils
+import com.racinggame.app.RaceGame
+import racing.core.EventType
+import racing.core.PropKind
+import racing.core.RaceSession
+import racing.core.TrackGeometry
+
+/**
+ * Draws the race with Filament. It also drives the clock: every screen refresh moves the race and draws it.
+ * Create, use and [destroy] it on the main thread. Filament does the GPU work on its own thread.
+ */
+class RaceRenderer(
+    context: Context,
+    private val surfaceView: SurfaceView,
+    private val game: RaceGame,
+    private val stats: FrameStats,
+    backend: Engine.Backend,
+) : Choreographer.FrameCallback {
+    private val engine: Engine
+    private val display = DisplayHelper(context)
+    private val window = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
+    private var swapChain: SwapChain? = null
+    private var running = false
+    private var lastFrame = 0L
+    private var shownSession: RaceSession? = null
+
+    init {
+        Gltfio.init()
+        Utils.init()
+        engine = Engine.Builder().backend(backend).build()
+        engine.setAutomaticInstancingEnabled(true)
+    }
+
+    private val renderer = engine.createRenderer()
+    private val scene = engine.createScene()
+    private val view = engine.createView()
+    private val cameraEntity = EntityManager.get().create()
+    private val camera = engine.createCamera(cameraEntity)
+    private val chase = ChaseCamera(camera)
+    private val sun = EntityManager.get().create()
+    private val colours = ColorGrading.Builder()
+        .toneMapper(ToneMapper.PBRNeutral())
+        .saturation(1.08f)
+        .build(engine)
+
+    private val files = context.assets
+    private val light = KTX1Loader.createIndirectLight(engine, files.readBuffer("environment/sky_ibl.ktx"))
+    private val sky = KTX1Loader.createSkybox(engine, files.readBuffer("environment/sky_skybox.ktx"))
+    private val track = TrackMesh(engine, scene, files, TrackGeometry(game.layout.track))
+    private val models = Models(engine, scene, files)
+    private val karts: List<KartView>
+    private val puffs: Puffs
+
+    init {
+        camera.setExposure(16f, 1f / 125f, 100f)
+        setUpLight()
+        setUpView()
+        placeScenery()
+        val kartModels = game.race.karts.map { models.load("kart_${it.id}") }
+        val smoke = models.loadMany("puff", PUFFS, shadows = false)
+        // Transforms move in memory while models load, so look them up only now.
+        karts = kartModels.mapIndexed { i, model -> KartView(engine.transformManager, model, i) }
+        puffs = Puffs(engine.transformManager, smoke)
+
+        game.onEvent = ::onEvent
+        window.renderCallback = WindowCallback()
+        window.attachTo(surfaceView)
+    }
+
+    fun start() {
+        if (running) return
+        running = true
+        lastFrame = 0
+        stats.restart()
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    fun stop() {
+        running = false
+        Choreographer.getInstance().removeFrameCallback(this)
+    }
+
+    override fun doFrame(now: Long) {
+        if (!running) return
+        Choreographer.getInstance().postFrameCallback(this)
+        val seconds = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
+        lastFrame = now
+        moveEverything(game.update(seconds))
+
+        val target = swapChain ?: return
+        if (!window.isReadyToRender || !renderer.beginFrame(target, now)) return
+        renderer.render(view)
+        renderer.endFrame()
+        stats.drawn(now)
+    }
+
+    private fun moveEverything(seconds: Float) {
+        val session = game.session
+        if (session !== shownSession) {
+            shownSession = session
+            chase.restart()
+        }
+        val transforms = engine.transformManager
+        for (i in karts.indices) karts[i].update(session.race.karts[i], session.poses[i], seconds)
+        puffs.update(session.race.karts, session.poses, seconds)
+        chase.update(game.playerKart, session.poses[game.player], seconds)
+    }
+
+    private fun onEvent(type: EventType, kart: Int) {
+        if (kart < 0) return
+        puffs.burst(type, game.session.poses[kart])
+        if (kart != game.player) return
+        when (type) {
+            EventType.WALL_HIT, EventType.BUMP -> {
+                chase.bump()
+                surfaceView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            }
+            EventType.BOOST_START, EventType.DRIFT_BURST -> surfaceView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            else -> {}
+        }
+    }
+
+    private fun setUpLight() {
+        scene.indirectLight = light.indirectLight?.apply { intensity = 30_000f }
+        scene.skybox = sky.skybox
+        val warm = Colors.cct(5_800f, null)
+        LightManager.Builder(LightManager.Type.DIRECTIONAL)
+            .color(warm[0], warm[1], warm[2])
+            .intensity(85_000f)
+            .direction(-0.5f, -0.7f, 0.5f)
+            .castShadows(true)
+            .shadowOptions(LightManager.ShadowOptions().apply {
+                mapSize = 1024
+                shadowCascades = 1
+                shadowFar = 55f
+            })
+            .build(engine, sun)
+        scene.addEntity(sun)
+    }
+
+    private fun setUpView() {
+        view.scene = scene
+        view.camera = camera
+        view.colorGrading = colours
+        view.antiAliasing = View.AntiAliasing.FXAA
+        // Draws fewer pixels for a moment instead of dropping frames.
+        view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
+            enabled = true
+            homogeneousScaling = true
+            minScale = 0.6f
+            maxScale = 1f
+            quality = View.QualityLevel.MEDIUM
+        }
+    }
+
+    private fun placeScenery() {
+        val transforms = engine.transformManager
+        val matrix = Transform()
+        for ((kind, props) in game.layout.props.groupBy { it.kind }) {
+            val casts = kind != PropKind.HILL && kind != PropKind.CLOUD
+            val copies = models.loadMany(kind.name.lowercase(), props.size, casts)
+            for (i in props.indices) {
+                val prop = props[i]
+                transforms.setTransform(
+                    transforms.getInstance(copies[i].root),
+                    matrix.set(prop.x, prop.y, prop.z, yaw = prop.yaw, scaleX = prop.scale),
+                )
+            }
+        }
+    }
+
+    fun destroy() {
+        stop()
+        game.onEvent = null
+        window.detach()
+        models.destroy()
+        track.destroy()
+        light.indirectLight?.let { engine.destroyIndirectLight(it) }
+        light.cubemap?.let { engine.destroyTexture(it) }
+        sky.skybox?.let { engine.destroySkybox(it) }
+        sky.cubemap?.let { engine.destroyTexture(it) }
+        engine.destroyEntity(sun)
+        engine.destroyRenderer(renderer)
+        engine.destroyView(view)
+        engine.destroyScene(scene)
+        engine.destroyColorGrading(colours)
+        engine.destroyCameraComponent(cameraEntity)
+        EntityManager.get().destroy(sun)
+        EntityManager.get().destroy(cameraEntity)
+        engine.destroy()
+    }
+
+    private inner class WindowCallback : UiHelper.RendererCallback {
+        override fun onNativeWindowChanged(surface: Surface) {
+            swapChain?.let { engine.destroySwapChain(it) }
+            swapChain = engine.createSwapChain(surface, window.swapChainFlags)
+            surfaceView.display?.let { display.attach(renderer, it) }
+        }
+
+        override fun onDetachedFromSurface() {
+            display.detach()
+            swapChain?.let {
+                engine.destroySwapChain(it)
+                // The surface must not disappear while the GPU still draws into it.
+                engine.flushAndWait()
+            }
+            swapChain = null
+        }
+
+        override fun onResized(width: Int, height: Int) {
+            view.viewport = Viewport(0, 0, width, height)
+            chase.aspect = width.toDouble() / height
+            val fence = engine.createFence()
+            fence.wait(Fence.Mode.FLUSH, Fence.WAIT_FOR_EVER)
+            engine.destroyFence(fence)
+        }
+    }
+
+    private companion object {
+        const val PUFFS = 64
+    }
+}

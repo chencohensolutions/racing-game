@@ -1,0 +1,245 @@
+package com.racinggame.app.ui
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.view.SurfaceView
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.android.filament.Engine
+import com.racinggame.app.RaceGame
+import com.racinggame.app.RaceResult
+import com.racinggame.app.Racers
+import com.racinggame.app.render.FrameStats
+import com.racinggame.app.render.RaceRenderer
+import racing.core.Award
+
+@Composable
+fun RaceScreen(game: RaceGame) {
+    val stats = remember { FrameStats() }
+    val context = LocalContext.current
+    var vulkan by remember { mutableStateOf(false) }
+    val canUseVulkan = remember { hasVulkan(context) }
+
+    // Steering is on the left and buttons on the right in every language.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(Modifier.fillMaxSize()) {
+            key(vulkan) { RaceView(game, stats, if (vulkan) Engine.Backend.VULKAN else Engine.Backend.OPENGL) }
+            val results = game.results
+            when {
+                results != null -> Results(results, game::restart)
+                game.paused -> PauseMenu(game, if (canUseVulkan) vulkan else null) { vulkan = it }
+                else -> Hud(game)
+            }
+            Words(
+                "${stats.text} ${if (vulkan) "Vulkan" else "OpenGL"}", 11.sp,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                    .background(Ink.cream.copy(alpha = 0.6f)).padding(horizontal = 6.dp, vertical = 1.dp),
+            )
+        }
+    }
+    BackHandler(enabled = !game.paused && game.results == null) { game.pause() }
+}
+
+private fun hasVulkan(context: Context): Boolean {
+    val version11 = (1 shl 22) or (1 shl 12)
+    return context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, version11)
+}
+
+/** The 3D picture. Filament draws into its own surface below the interface. */
+@Composable
+private fun RaceView(game: RaceGame, stats: FrameStats, backend: Engine.Backend) {
+    val context = LocalContext.current
+    val surface = remember { SurfaceView(context) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(Unit) {
+        val renderer = RaceRenderer(context, surface, game, stats, backend)
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) renderer.start()
+            if (event == Lifecycle.Event.ON_STOP) renderer.stop()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            renderer.destroy()
+        }
+    }
+    AndroidView({ surface }, Modifier.fillMaxSize())
+}
+
+@Composable
+private fun Hud(game: RaceGame) {
+    SteeringPad(game, Modifier.fillMaxHeight().fillMaxWidth(0.55f))
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+        Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.Bottom) {
+            Title(game.place.toString(), 62.sp, colour = if (game.place == 1) Ink.yellow else Ink.cream)
+            Title(ordinal(game.place), 26.sp, Modifier.padding(bottom = 10.dp, start = 2.dp))
+        }
+        ProgressStrip(game, Modifier.align(Alignment.TopCenter))
+        ToyButton("II", Ink.cream, 20.sp, Modifier.align(Alignment.TopEnd), onClick = game::pause)
+        Title(game.banner, 76.sp, Modifier.align(Alignment.Center).offset(y = (-50).dp), Ink.yellow)
+        if (game.showSteeringHint) {
+            PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
+                Words("Slide your thumb here to steer.\nKeep turning to drift and fill BOOST.", 15.sp)
+            }
+        }
+        DriveButtons(game, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
+    }
+}
+
+/** How far everyone is in the whole race. */
+@Composable
+private fun ProgressStrip(game: RaceGame, modifier: Modifier) {
+    val width = 250.dp
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Title("Lap ${game.lap} of ${game.race.laps}", 21.sp)
+        Box(Modifier.size(width + 26.dp, 28.dp).drawBehind {
+            val middle = size.height / 2
+            val edge = 13.dp.toPx()
+            drawLine(Ink.dark, Offset(edge, middle), Offset(size.width - edge, middle), 12.dp.toPx(), StrokeCap.Round)
+            drawLine(Ink.cream, Offset(edge, middle), Offset(size.width - edge, middle), 6.dp.toPx(), StrokeCap.Round)
+        }) {
+            // The player last, so their face is on top.
+            for (id in game.race.karts.indices.reversed()) {
+                val racer = Racers.all[id]
+                val size = if (id == game.player) 28.dp else 22.dp
+                Box(
+                    Modifier
+                        .offset {
+                            game.progressTick
+                            val share = game.race.progressOf(game.race.karts[id])
+                            IntOffset((width * share + 13.dp - size / 2).roundToPx(), (14.dp - size / 2).roundToPx())
+                        }
+                        .size(size)
+                        .drawBehind {
+                            drawCircle(if (id == game.player) Ink.cream else Ink.dark)
+                            drawCircle(racer.colour, this.size.width / 2 - 2.dp.toPx())
+                        },
+                    contentAlignment = Alignment.Center,
+                ) { Words(racer.face, if (id == game.player) 15.sp else 12.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PauseMenu(game: RaceGame, vulkan: Boolean?, onVulkan: (Boolean) -> Unit) {
+    var showLicences by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(Ink.dark.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+        if (showLicences) {
+            Licences { showLicences = false }
+            return@Box
+        }
+        Column(Modifier.width(300.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Title("Paused", 44.sp)
+            ToyButton("Keep racing", Ink.yellow, 24.sp, Modifier.fillMaxWidth(), onClick = game::resume)
+            ToyButton("Start over", Ink.cream, 20.sp, Modifier.fillMaxWidth(), onClick = game::restart)
+            if (vulkan != null) {
+                val text = if (vulkan) "Draw with OpenGL" else "Draw with Vulkan"
+                ToyButton(text, Ink.blue, 18.sp, Modifier.fillMaxWidth(), Ink.cream) { onVulkan(!vulkan) }
+            }
+            ToyButton("Licences", Ink.cream, 15.sp) { showLicences = true }
+        }
+    }
+}
+
+@Composable
+private fun Results(results: List<RaceResult>, onAgain: () -> Unit) {
+    Row(
+        Modifier.fillMaxSize().background(Ink.dark.copy(alpha = 0.35f)).safeDrawingPadding().padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PuffyBox(Modifier.width(430.dp), Ink.cream, 28.dp, PaddingValues(18.dp, 12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                for ((i, result) in results.withIndex()) {
+                    val you = result.kart == 0
+                    Row(
+                        Modifier.fillMaxWidth().then(if (you) Modifier.puffy(Ink.yellow, 14.dp, 3.dp) else Modifier).padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Title("${i + 1}", 19.sp, Modifier.width(26.dp), Ink.dark, shadow = false)
+                        Words(result.racer.face, 18.sp, Modifier.width(32.dp))
+                        Words(if (you) "You" else result.racer.name, 16.sp, Modifier.width(110.dp))
+                        Words(awardText(result.award), 14.sp)
+                    }
+                }
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            val place = results.indexOfFirst { it.kart == 0 } + 1
+            Title("$place${ordinal(place)}", 64.sp, colour = Ink.yellow)
+            ToyButton("Rematch", Ink.yellow, 28.sp, onClick = onAgain)
+        }
+    }
+}
+
+@Composable
+private fun Licences(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val text = remember {
+        val names = listOf("NOTICE.txt", "fredoka-OFL.txt", "rubik-OFL.txt", "Apache-2.0.txt")
+        names.joinToString("\n\n") { name -> context.assets.open("licences/$name").bufferedReader().use { it.readText() } }
+    }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PuffyBox(Modifier.weight(1f).fillMaxWidth(), Ink.cream, 24.dp, PaddingValues(18.dp, 14.dp)) {
+            Words(text, 11.sp, Modifier.fillMaxSize().verticalScroll(rememberScrollState()))
+        }
+        ToyButton("Back", Ink.yellow, 18.sp, onClick = onClose)
+    }
+}
+
+private fun ordinal(place: Int): String = when (place) {
+    1 -> "st"
+    2 -> "nd"
+    3 -> "rd"
+    else -> "th"
+}
+
+private fun awardText(award: Award): String = when (award) {
+    Award.WINNER -> "Actually won"
+    Award.MOST_HONKS -> "Honked at everyone"
+    Award.WALL_HUGGER -> "Loves walls"
+    Award.BUMPER_CAR -> "Bumper car"
+    Award.DRIFT_ARTIST -> "Mostly sideways"
+    Award.DROVE_BACKWARDS -> "Went the wrong way"
+    Award.BEST_AT_BEING_LAST -> "Best at being last"
+    Award.TRIED_HARD -> "Tried very hard"
+}

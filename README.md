@@ -1,1 +1,27 @@
 # racing-game
+
+A funny cartoon kart racing game for phones. Android first, iOS later.
+
+- `shared`: the whole race in plain Kotlin Multiplatform code: karts, track, computer drivers, rules, awards. No drawing.
+- `androidApp`: the Android view: Filament for 3D, Jetpack Compose for the buttons and menus.
+- `assets`: models, sky and material, used by every phone's view. Built by `tools`.
+- `tools`: scripts that make everything in `assets` (Blender's Python package and Filament's desktop tools).
+
+An iOS view would be SwiftUI on top of the same `shared` code.
+
+## Build
+
+Needs JDK 21 and the Android SDK (platform 37).
+
+```
+./gradlew :shared:jvmTest              # test the race logic
+./gradlew :androidApp:installRelease   # fast build on a connected phone
+./gradlew :androidApp:installDebug -PwithEmulator   # on an x86_64 emulator
+```
+
+`tools/build_assets.sh` rebuilds the models, sky and material. Filament's `matc` must be the same version as in
+`gradle/libs.versions.toml`.
+
+## Licences
+
+Everything used allows free commercial use. The list is in `androidApp/src/main/assets/licences`.
