@@ -59,7 +59,8 @@ jobs:
             -e '/^<!-- claude-projects-attribution:.*-->$/d' \
             -e '/^_Requested by .*_$/d' \
             -e '/^(🤖 |_)?Generated (by|with) \[Claude Code\]/d' \
-            -e '/^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/d' > "$RUNNER_TEMP/notes.md"
+            -e '/^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/d' \
+            -e '/^---$/d' > "$RUNNER_TEMP/notes.md"
           grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || echo "Racing game $version" > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
 
