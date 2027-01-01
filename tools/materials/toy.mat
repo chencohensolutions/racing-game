@@ -1,0 +1,18 @@
+// Everything in the race: lit, with a colour for each corner. Much less work for the GPU than Filament's general glTF material.
+material {
+    name : toy,
+    shadingModel : lit,
+    requires : [ color ],
+    parameters : [ { type : float, name : roughness }, { type : float, name : reflectance } ],
+    variantFilter : [ skinning, ssr, stereo ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = getColor();
+        material.roughness = materialParams.roughness;
+        material.metallic = 0.0;
+        material.reflectance = materialParams.reflectance;
+    }
+}

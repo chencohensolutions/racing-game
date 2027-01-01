@@ -1,0 +1,463 @@
+package racing.core
+
+import kotlin.math.abs
+import kotlin.math.atan
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sign
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/** What a driver asks for in one step. The same for a player, a computer driver and, later, a remote phone. */
+class KartInput {
+    /** -1 is full left, 1 is full right. */
+    var steer = 0f
+    var boost = false
+    var honk = false
+    var punch = false
+    var useItem = false
+
+    internal fun clearTaps() {
+        honk = false
+        punch = false
+        useItem = false
+    }
+
+    fun set(steer: Float, boost: Boolean, honk: Boolean) {
+        this.steer = steer.coerceIn(-1f, 1f)
+        this.boost = boost
+        this.honk = honk
+    }
+}
+
+/**
+ * What happens to a kart that was shoved off the road: it flies and lands on its roof, the driver climbs out,
+ * flips it over, drags it back to the road and jumps in.
+ */
+enum class OutStage(val seconds: Float) { RACING(0f), FLYING(0.95f), CLIMBING(0.35f), FLIPPING(0.45f), DRAGGING(0.6f), JUMPING_IN(0.25f) }
+
+enum class Face { HAPPY, SMUG, SHOCKED, DIZZY }
+
+/** One kart. The view may read everything; only the race changes it. */
+class Kart(val id: Int) {
+    var x = 0f; internal set
+    var z = 0f; internal set
+
+    /** Where the nose points. 0 faces +z, and left is positive. */
+    var yaw = 0f; internal set
+
+    /** Speed along the nose. Negative when rolling backwards. */
+    var speed = 0f; internal set
+
+    /** True while it whirls around after a hit on a corner. */
+    val swirling: Boolean get() = swirl > 0f
+
+    /** True after a swirl, until it points along the road again. */
+    val straightening: Boolean get() = recovering
+
+    /** Direction of the road here, for a calm camera while the kart spins. */
+    var roadYaw = 0f; internal set
+
+    /** Front wheel angle from -1 (left) to 1 (right), smoothed. */
+    var steer = 0f; internal set
+
+    /** -1 or 1 while drifting left or right, otherwise 0. */
+    var drift = 0; internal set
+    var boostMeter = 0.3f; internal set
+    var boosting = false; internal set
+
+    var outStage = OutStage.RACING; internal set
+
+    /** How far the current [outStage] is, 0 to 1. */
+    var outProgress = 0f; internal set
+    /** 1 when it was shoved off to the left, -1 to the right. */
+    var outSide = 1; internal set
+    val isOut: Boolean get() = outStage != OutStage.RACING
+
+    /** Seconds in which nobody can touch this kart, just after it came back. */
+    var safe = 0f; internal set
+    var onGrass = false; internal set
+
+    /** Height of the surface under the kart: grass, kerb or road. */
+    var ground = Track.ROAD_HEIGHT; internal set
+
+    /** Height above the surface, from honks, bumps and flying off. */
+    var height = 0f; internal set
+    var face = Face.HAPPY; internal set
+
+    /** Metres up for each metre ahead, of the road under the kart. */
+    var slope = 0f; internal set
+
+    /** How far the nose points up, in radians. In the air it follows the flight, not the road. */
+    var tilt = 0f; internal set
+
+    /** The nearest sample of the track. */
+    var sample = 0; internal set
+
+    var place = 1; internal set
+    var finished = false; internal set
+    var finishTime = 0f; internal set
+
+    /** Metres driven from the start line. Negative before crossing it the first time. */
+    var travelled = 0f; internal set
+
+    var item = Item.NONE; internal set
+    var itemUses = 0; internal set
+
+    /** Seconds the boxing glove stays out. Starts at [Weapons.PUNCH_SECONDS]. */
+    var punchTime = 0f; internal set
+
+    /** 1 when the glove flies out to the left, -1 to the right. */
+    var punchSide = 1; internal set
+    var punchWait = 0f; internal set
+
+    val stats = KartStats()
+
+    // Real velocity over the ground, and turning speed in radians per second.
+    internal var vx = 0f
+    internal var vz = 0f
+    internal var spin = 0f
+    internal var swirl = 0f
+
+    /** Seconds in which nothing can make it swirl again, so nobody is stuck spinning. */
+    internal var calm = 0f
+    internal var recovering = false
+    internal var bumpiness = 0f
+    internal var dragFromX = 0f
+    internal var dragFromZ = 0f
+    internal var dragFromYaw = 0f
+    internal var riseSpeed = 0f
+    internal var turnHeld = 0f
+    internal var driftTime = 0f
+    internal var burst = 0f
+    internal var slippery = 0f
+    internal var honkWait = 0f
+    internal var wallWait = 0f
+    internal var shoved = 0f
+    internal var shovedBy = -1
+    internal var catchUp = 1f
+    internal var faceTime = 0f
+    internal var inLoop = false
+    internal var airTime = 0f
+    internal var topSpeed = KartRules.TOP_SPEED
+
+    internal fun show(newFace: Face, seconds: Float) {
+        face = newFace
+        faceTime = seconds
+    }
+}
+
+/** Counters behind the joke awards. */
+class KartStats {
+    var honks = 0; internal set
+    var wallHits = 0; internal set
+    var bumps = 0; internal set
+    var swirls = 0; internal set
+    var weaponHits = 0; internal set
+
+    /** Rivals shoved off the road. */
+    var knockouts = 0; internal set
+    var driftSeconds = 0f; internal set
+    var backwardsSeconds = 0f; internal set
+}
+
+internal object KartRules {
+    const val TOP_SPEED = 36f
+    const val ACCELERATION = 17f
+    const val BOOST_SPEED = 15f
+    const val BOOST_ACCELERATION = 42f
+    const val TURN_RATE = 1.9f
+    const val DRIFT_TURN_RATE = 2.5f
+    const val GRIP = 9f
+    const val DRIFT_GRIP = 3.6f
+    const val SLIPPERY_GRIP = 2f
+    const val SWIRL_GRIP = 0.9f
+
+    /** A turn held this long, this hard, becomes a drift. */
+    const val DRIFT_AFTER = 0.4f
+    const val DRIFT_STEER = 0.65f
+    const val DRIFT_KEEP_STEER = 0.25f
+    const val DRIFT_MIN_SPEED = 18f
+
+    const val METER_PER_DRIFT_SECOND = 0.32f
+    const val METER_PER_SECOND = 0.02f
+    const val METER_USE = 0.55f
+    const val METER_TO_START = 0.15f
+
+    const val GRAVITY = 24f
+
+    /** Share of the speed left on grass. */
+    const val GRASS_SPEED = 0.88f
+
+    /** A kart that crosses the edge this soon after a hard shove flies off. */
+    const val SHOVE_MEMORY = 1.3f
+    const val SAFE_SECONDS = 1.5f
+    const val KNOCKOUT_METER = 0.4f
+    const val HONK_COOLDOWN = 3f
+    const val HONK_RANGE = 9f
+}
+
+/** Moves one kart by one fixed step. */
+internal object KartPhysics {
+    private const val LOOP_SPEED = 8f
+    private const val ROAD_HELP = 1.2f
+    private const val BIG_AIR_SECONDS = 0.65f
+
+    fun step(kart: Kart, input: KartInput, track: Track, dt: Float, meterBonus: Float, events: RaceEvents) {
+        kart.faceTime -= dt
+        if (kart.faceTime <= 0f) kart.face = Face.HAPPY
+        kart.honkWait = maxOf(0f, kart.honkWait - dt)
+        if (kart.isOut) {
+            OffRoadRescue.step(kart, input, track, dt)
+            trackProgress(kart, track, dt)
+            return
+        }
+        kart.steer = approach(kart.steer, input.steer, 7f * dt)
+        if (!kart.swirling) {
+            updateDrift(kart, input.steer, dt, events)
+            updateBoost(kart, input, dt, meterBonus, events)
+        }
+        drive(kart, dt)
+        turn(kart, dt)
+        kart.x += kart.vx * dt
+        kart.z += kart.vz * dt
+        bounceOnGrass(kart, dt)
+        kart.burst = maxOf(0f, kart.burst - dt)
+        kart.slippery = maxOf(0f, kart.slippery - dt)
+        kart.swirl = maxOf(0f, kart.swirl - dt)
+        kart.calm = maxOf(0f, kart.calm - dt)
+        kart.wallWait = maxOf(0f, kart.wallWait - dt)
+        kart.shoved = maxOf(0f, kart.shoved - dt)
+        kart.safe = maxOf(0f, kart.safe - dt)
+
+        follow(kart, track)
+        rideHills(kart, track, dt)
+        val airTime = kart.airTime
+        hop(kart, dt)
+        land(kart, airTime, dt, events)
+        touchSurface(kart, track, dt)
+        bounceOffWall(kart, track, events)
+        trackProgress(kart, track, dt)
+    }
+
+    /** Places a kart and forgets all movement. [distance] may be negative, which is behind the start line. */
+    fun place(kart: Kart, track: Track, distance: Float, offset: Float) {
+        val i = track.indexAt(if (distance < 0f) distance + track.length else distance)
+        kart.sample = i
+        kart.x = track.x[i] + track.dirZ[i] * offset
+        kart.z = track.z[i] - track.dirX[i] * offset
+        kart.yaw = atan2(track.dirX[i], track.dirZ[i])
+        kart.roadYaw = kart.yaw
+        kart.spin = 0f
+        kart.slope = track.slopeAt(kart.x, kart.z, i)
+        kart.tilt = atan(kart.slope)
+        setSpeed(kart, 0f)
+        val along = track.distanceAt(kart.x, kart.z, i)
+        kart.travelled = if (distance < 0f) along - track.length else along
+    }
+
+    /** Makes a kart drive straight ahead. */
+    fun setSpeed(kart: Kart, speed: Float) {
+        kart.speed = speed
+        kart.vx = sin(kart.yaw) * speed
+        kart.vz = cos(kart.yaw) * speed
+    }
+
+    /** Engine and tyres: the engine works along the nose, the tyres stop it from sliding sideways. */
+    private fun drive(kart: Kart, dt: Float) {
+        val s = sin(kart.yaw)
+        val c = cos(kart.yaw)
+        var ahead = kart.vx * s + kart.vz * c
+        var sideways = kart.vx * c - kart.vz * s
+        val before = sqrt(ahead * ahead + sideways * sideways)
+        val grip = when {
+            kart.swirling -> KartRules.SWIRL_GRIP
+            kart.slippery > 0f -> KartRules.SLIPPERY_GRIP
+            kart.drift != 0 -> KartRules.DRIFT_GRIP
+            else -> KartRules.GRIP
+        }
+        sideways -= sideways * minOf(1f, grip * dt)
+        if (kart.swirling) {
+            ahead = approach(ahead, 0f, 9f * dt)
+        } else {
+            // A turn changes the direction of the speed, it does not eat it.
+            val after = sqrt(ahead * ahead + sideways * sideways)
+            if (ahead > 0f && after > 0.01f) {
+                ahead *= before / after
+                sideways *= before / after
+            }
+            val fast = kart.boosting || kart.burst > 0f
+            var target = kart.topSpeed * kart.catchUp * (1f - 0.1f * abs(kart.steer)) + if (fast) KartRules.BOOST_SPEED else 0f
+            if (kart.inLoop) target += LOOP_SPEED
+            target *= 1f - 0.45f * kart.slope
+            if (kart.onGrass) target *= KartRules.GRASS_SPEED
+            if (kart.recovering) target *= 0.5f
+            ahead = approach(ahead, target, (if (fast) KartRules.BOOST_ACCELERATION else KartRules.ACCELERATION) * dt)
+        }
+        kart.speed = ahead
+        kart.vx = s * ahead + c * sideways
+        kart.vz = c * ahead - s * sideways
+    }
+
+    private fun turn(kart: Kart, dt: Float) {
+        if (kart.swirling) {
+            kart.spin -= kart.spin * 0.8f * dt
+        } else {
+            val turnRate = if (kart.drift != 0) KartRules.DRIFT_TURN_RATE else KartRules.TURN_RATE
+            var wanted = -kart.steer * turnRate * (kart.speed / 8f).coerceIn(0f, 1f)
+            // A light touch along the road, so a late turn does not end in the grass.
+            wanted += wrapAngle(kart.roadYaw - kart.yaw).coerceIn(-0.5f, 0.5f) * ROAD_HELP * (1f - 0.5f * abs(kart.steer))
+            if (kart.recovering) {
+                // After a swirl the kart straightens itself, so nobody has to turn around by hand.
+                val away = wrapAngle(kart.roadYaw - kart.yaw)
+                if (abs(away) < 0.5f) kart.recovering = false else wanted = (away * 6f).coerceIn(-7f, 7f)
+            }
+            kart.spin += (wanted - kart.spin) * minOf(1f, 20f * dt)
+        }
+        kart.yaw = wrapAngle(kart.yaw + kart.spin * dt)
+    }
+
+    fun follow(kart: Kart, track: Track) {
+        kart.sample = track.nearest(kart.x, kart.z, kart.sample)
+        kart.roadYaw = atan2(track.dirX[kart.sample], track.dirZ[kart.sample])
+    }
+
+    /** Grass is nearly as fast as the road, but it throws the kart into the air again and again. */
+    private fun bounceOnGrass(kart: Kart, dt: Float) {
+        if (!kart.onGrass || kart.height > 0f || kart.speed < 12f) return
+        kart.bumpiness += kart.speed * dt
+        if (kart.bumpiness < 7f) return
+        kart.bumpiness = 0f
+        kart.riseSpeed = 3.6f + 1.8f * sin(kart.x * 1.3f + kart.z * 0.7f)
+    }
+
+    /** The road falls away under a fast kart after a ramp, and then the kart flies. */
+    private fun rideHills(kart: Kart, track: Track, dt: Float) {
+        val slope = track.slopeAt(kart.x, kart.z, kart.sample)
+        val along = kart.vx * track.dirX[kart.sample] + kart.vz * track.dirZ[kart.sample]
+        if (!kart.isOut) kart.riseSpeed -= (slope - kart.slope) * along
+        kart.slope = slope
+        kart.inLoop = track.isLoop(kart.sample)
+        val flying = kart.height > 0.05f
+        val wanted = if (flying) atan2(kart.riseSpeed + slope * along, maxOf(8f, along)) else atan(slope)
+        kart.tilt += (wanted - kart.tilt) * minOf(1f, (if (flying) 4f else 16f) * dt)
+    }
+
+    private fun land(kart: Kart, airTime: Float, dt: Float, events: RaceEvents) {
+        if (kart.height > 0f) {
+            kart.airTime += dt
+            return
+        }
+        kart.airTime = 0f
+        if (airTime < BIG_AIR_SECONDS || kart.swirling) return
+        kart.boostMeter = minOf(1f, kart.boostMeter + 0.15f)
+        events.add(EventType.BIG_AIR, kart.id)
+    }
+
+    private fun touchSurface(kart: Kart, track: Track, dt: Float) {
+        val side = abs(track.offsetAt(kart.x, kart.z, kart.sample))
+        kart.onGrass = side > track.halfWidth + Track.KERB_WIDTH
+        val surface = when {
+            kart.onGrass -> 0f
+            side > track.halfWidth -> Track.KERB_HEIGHT
+            else -> Track.ROAD_HEIGHT
+        }
+        kart.ground = approach(kart.ground, surface, 1.5f * dt)
+    }
+
+    /** True when a shoved kart has crossed the edge of the road. */
+    fun isOverTheEdge(kart: Kart, track: Track): Boolean =
+        kart.shoved > 0f && !kart.isOut && track.isOpen(kart.sample) && abs(track.offsetAt(kart.x, kart.z, kart.sample)) > track.halfWidth + 0.4f
+
+    private fun updateDrift(kart: Kart, steer: Float, dt: Float, events: RaceEvents) {
+        if (kart.drift == 0) {
+            val turning = abs(steer) > KartRules.DRIFT_STEER && kart.speed > KartRules.DRIFT_MIN_SPEED
+            val sameWay = sign(steer) == sign(kart.turnHeld) || kart.turnHeld == 0f
+            kart.turnHeld = if (turning && sameWay) kart.turnHeld + sign(steer) * dt else 0f
+            if (abs(kart.turnHeld) >= KartRules.DRIFT_AFTER) {
+                kart.drift = if (steer > 0f) 1 else -1
+                kart.driftTime = 0f
+                kart.turnHeld = 0f
+                events.add(EventType.DRIFT_START, kart.id)
+            }
+            return
+        }
+        kart.driftTime += dt
+        kart.stats.driftSeconds += dt
+        val released = steer * kart.drift < KartRules.DRIFT_KEEP_STEER
+        if (released || kart.speed < KartRules.DRIFT_MIN_SPEED * 0.7f) {
+            if (released && kart.driftTime > 0.5f) {
+                kart.burst = minOf(0.35f + kart.driftTime * 0.25f, 0.9f)
+                events.add(EventType.DRIFT_BURST, kart.id)
+            }
+            kart.drift = 0
+        }
+    }
+
+    private fun updateBoost(kart: Kart, input: KartInput, dt: Float, meterBonus: Float, events: RaceEvents) {
+        var gain = KartRules.METER_PER_SECOND
+        if (kart.drift != 0) gain += KartRules.METER_PER_DRIFT_SECOND
+        kart.boostMeter = minOf(1f, kart.boostMeter + gain * meterBonus * dt)
+        if (!kart.boosting && input.boost && kart.boostMeter >= KartRules.METER_TO_START) {
+            kart.boosting = true
+            events.add(EventType.BOOST_START, kart.id)
+        }
+        if (kart.boosting) {
+            kart.boostMeter -= KartRules.METER_USE * dt
+            if (kart.boostMeter <= 0f || !input.boost) kart.boosting = false
+            kart.boostMeter = maxOf(0f, kart.boostMeter)
+        }
+    }
+
+    fun hop(kart: Kart, dt: Float) {
+        if (kart.height <= 0f && kart.riseSpeed <= 0f) {
+            kart.riseSpeed = 0f
+            return
+        }
+        kart.riseSpeed -= KartRules.GRAVITY * dt
+        kart.height += kart.riseSpeed * dt
+        if (kart.height <= 0f) {
+            kart.height = 0f
+            kart.riseSpeed = 0f
+        }
+    }
+
+    /** The world ends at an invisible rubber wall in the grass: the kart bounces back in and turns along the road. */
+    private fun bounceOffWall(kart: Kart, track: Track, events: RaceEvents) {
+        val i = kart.sample
+        val offset = track.offsetAt(kart.x, kart.z, i)
+        val limit = track.limit(i)
+        if (abs(offset) <= limit) return
+
+        val side = sign(offset)
+        val outX = track.dirZ[i] * side
+        val outZ = -track.dirX[i] * side
+        kart.x -= outX * (abs(offset) - limit)
+        kart.z -= outZ * (abs(offset) - limit)
+        val outward = kart.vx * outX + kart.vz * outZ
+        if (outward <= 0f) return
+        kart.vx -= outX * (outward * 1.3f + 1f)
+        kart.vz -= outZ * (outward * 1.3f + 1f)
+        // Turn towards the road direction the kart is closest to facing.
+        val away = wrapAngle(kart.roadYaw - kart.yaw)
+        val along = if (abs(away) <= PI_F / 2) away else wrapAngle(away + PI_F)
+        if (!kart.swirling) kart.yaw = wrapAngle(kart.yaw + along * 0.35f)
+        if (kart.wallWait > 0f) return
+        kart.wallWait = 0.35f
+        kart.drift = 0
+        kart.stats.wallHits++
+        if (outward > 5f) kart.show(Face.DIZZY, 1f)
+        events.add(EventType.WALL_HIT, kart.id)
+    }
+
+    private fun trackProgress(kart: Kart, track: Track, dt: Float) {
+        val lap = track.length
+        val position = track.distanceAt(kart.x, kart.z, kart.sample)
+        // Same place on the loop as before, give or take less than half a lap.
+        var change = (position - kart.travelled) % lap
+        if (change > lap / 2) change -= lap
+        if (change < -lap / 2) change += lap
+        kart.travelled += change
+        if (change < -0.01f) kart.stats.backwardsSeconds += dt
+    }
+}
