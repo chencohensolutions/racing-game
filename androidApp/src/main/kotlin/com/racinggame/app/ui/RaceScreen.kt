@@ -31,7 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -47,9 +52,11 @@ import com.google.android.filament.Engine
 import com.racinggame.app.RaceGame
 import com.racinggame.app.RaceResult
 import com.racinggame.app.Racers
+import com.racinggame.app.ScreenArea
 import com.racinggame.app.render.FrameStats
 import com.racinggame.app.render.RaceRenderer
 import racing.core.Award
+import kotlin.math.roundToInt
 
 @Composable
 fun RaceScreen(game: RaceGame) {
@@ -113,9 +120,13 @@ private fun Hud(game: RaceGame) {
             Title(game.place.toString(), 62.sp, colour = if (game.place == 1) Ink.yellow else Ink.cream)
             Title(ordinal(game.place), 26.sp, Modifier.padding(bottom = 10.dp, start = 2.dp))
         }
-        ProgressStrip(game, Modifier.align(Alignment.TopCenter))
+        Title("Lap ${game.lap} of ${game.race.laps}", 21.sp, Modifier.align(Alignment.TopStart).padding(top = 70.dp))
+        Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Mirror(game)
+            ProgressStrip(game)
+        }
         ToyButton("II", Ink.cream, 20.sp, Modifier.align(Alignment.TopEnd), onClick = game::pause)
-        Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 62.dp), Ink.yellow)
+        Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 100.dp), Ink.yellow)
         if (game.showSteeringHint) {
             PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
                 Words("Slide here to steer. Long turns fill BOOST.\nRam rivals near the edge to shove them off.", 15.sp)
@@ -125,12 +136,31 @@ private fun Hud(game: RaceGame) {
     }
 }
 
+/** Only the frame. The renderer draws the picture inside it. */
+@Composable
+private fun Mirror(game: RaceGame) {
+    DisposableEffect(game) { onDispose { game.mirror = null } }
+    Box(
+        Modifier.size(250.dp, 64.dp)
+            .onGloballyPositioned {
+                val area = it.boundsInWindow()
+                game.mirror = ScreenArea(area.left.roundToInt(), area.top.roundToInt(), area.width.roundToInt(), area.height.roundToInt())
+            }
+            .drawBehind {
+                val line = 4.dp.toPx()
+                val round = CornerRadius(10.dp.toPx())
+                val at = Offset(-line / 2, -line / 2)
+                val area = Size(size.width + line, size.height + line)
+                drawRoundRect(Ink.dark, at, area, round, Stroke(line * 2.2f))
+                drawRoundRect(Ink.pink, at, area, round, Stroke(line))
+            },
+    )
+}
+
 /** How far everyone is in the whole race. */
 @Composable
-private fun ProgressStrip(game: RaceGame, modifier: Modifier) {
+private fun ProgressStrip(game: RaceGame) {
     val width = 250.dp
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Title("Lap ${game.lap} of ${game.race.laps}", 21.sp)
         Box(Modifier.size(width + 26.dp, 28.dp).drawBehind {
             val middle = size.height / 2
             val edge = 13.dp.toPx()
@@ -157,7 +187,6 @@ private fun ProgressStrip(game: RaceGame, modifier: Modifier) {
                 ) { Words(racer.face, if (id == game.player) 15.sp else 12.sp) }
             }
         }
-    }
 }
 
 @Composable

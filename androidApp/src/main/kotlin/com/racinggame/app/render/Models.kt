@@ -45,7 +45,9 @@ internal class Models(private val engine: Engine, private val scene: Scene, priv
         resources.loadResources(asset)
         asset.releaseSourceData()
         val renderables = engine.renderableManager
-        for (entity in asset.renderableEntities) {
+        // Not asset.renderableEntities: that lists only the first copy of a model loaded many times.
+        for (entity in asset.entities) {
+            if (!renderables.hasComponent(entity)) continue
             val renderable = renderables.getInstance(entity)
             for (part in 0 until renderables.getPrimitiveCount(renderable)) {
                 val shared = look ?: toy ?: renderables.getMaterialInstanceAt(renderable, part).also { toy = it }

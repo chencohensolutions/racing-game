@@ -31,3 +31,12 @@ internal class Transform {
         return values
     }
 }
+
+/** out = a * b: does [b] first, then [a]. */
+internal fun multiply(a: FloatArray, b: FloatArray, out: FloatArray) {
+    for (column in 0..3) for (row in 0..3) {
+        var sum = 0f
+        for (k in 0..3) sum += a[k * 4 + row] * b[column * 4 + k]
+        out[column * 4 + row] = sum
+    }
+}

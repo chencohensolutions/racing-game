@@ -1,5 +1,6 @@
 package racing.core
 
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -22,6 +23,13 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
     private val n = FloatList()
     private val c = FloatList()
     private val ix = mutableListOf<Int>()
+
+    private val smoothBend = FloatArray(track.count) { i ->
+        // The sharpest bend close by, so the edge changes smoothly along the road.
+        var bend = 0f
+        for (k in -4..4) track.curvature(track.wrap(i + k)).let { if (abs(it) > abs(bend)) bend = it }
+        bend
+    }
 
     init {
         ground(groundSize)
@@ -83,14 +91,26 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
         for (i in 0 until track.count) {
             if (!show(i)) continue
             val j = track.wrap(i + 1)
+            val ai = track.reach(i, a); val bi = track.reach(i, b)
+            val aj = track.reach(j, a); val bj = track.reach(j, b)
+            // In the middle of a tight turn there is no room left for this band.
+            if (bi - ai < 0.01f || bj - aj < 0.01f) continue
             quad(
-                track.x[i] + track.dirZ[i] * b, yb, track.z[i] - track.dirX[i] * b,
-                track.x[i] + track.dirZ[i] * a, ya, track.z[i] - track.dirX[i] * a,
-                track.x[j] + track.dirZ[j] * b, yb, track.z[j] - track.dirX[j] * b,
-                track.x[j] + track.dirZ[j] * a, ya, track.z[j] - track.dirX[j] * a,
+                track.x[i] + track.dirZ[i] * bi, yb, track.z[i] - track.dirX[i] * bi,
+                track.x[i] + track.dirZ[i] * ai, ya, track.z[i] - track.dirX[i] * ai,
+                track.x[j] + track.dirZ[j] * bj, yb, track.z[j] - track.dirX[j] * bj,
+                track.x[j] + track.dirZ[j] * aj, ya, track.z[j] - track.dirX[j] * aj,
                 colour,
             )
         }
+    }
+
+    /** The offset, cut off before the centre of a tight turn, where the band would fold over itself. */
+    private fun Track.reach(i: Int, offset: Float): Float {
+        val bend = smoothBend[i]
+        if (offset * bend <= 0f) return offset
+        val limit = 0.85f / abs(bend)
+        return offset.coerceIn(-limit, limit)
     }
 
     private fun kerb(track: Track, side: Int) {
@@ -160,8 +180,8 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
         private const val KERB_Y = Track.KERB_HEIGHT
         private const val LINE = 0.16f
         private const val START_ROWS = 2
-        private const val FLAT_GRASS = 7f
-        private const val SLOPE_END = 10.5f
+        private const val FLAT_GRASS = 11f
+        private const val SLOPE_END = 15f
 
         /** A little below the field, so the slope cuts through it cleanly. */
         private const val SLOPE_Y = -1.6f

@@ -116,7 +116,7 @@ class Track(
         const val KERB_WIDTH = 0.95f
 
         /** Grass a kart can drive on beside the road. */
-        const val GRASS_WIDTH = 4f
+        const val GRASS_WIDTH = 9f
 
         private const val FINE_STEPS = 64
         private const val SEARCH = 12

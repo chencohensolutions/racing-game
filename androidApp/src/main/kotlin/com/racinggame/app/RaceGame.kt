@@ -9,11 +9,15 @@ import racing.core.Award
 import racing.core.Awards
 import racing.core.EventType
 import racing.core.Kart
+import racing.core.OutStage
 import racing.core.Phase
 import racing.core.Race
 import racing.core.RaceSession
 import racing.core.Tracks
 import kotlin.math.ceil
+
+/** A rectangle in pixels from the top left corner of the screen. */
+class ScreenArea(val left: Int, val top: Int, val width: Int, val height: Int)
 
 class RaceResult(val racer: Racer, val kart: Int, val award: Award)
 
@@ -47,6 +51,9 @@ class RaceGame {
 
     /** False while the 3D picture is being prepared. The race stands still until then. */
     var ready by mutableStateOf(false)
+
+    /** Where the rear-view mirror is on the screen, or null while it is hidden. */
+    var mirror: ScreenArea? = null
 
     /** Hears every race event once, just before it is forgotten. */
     var onEvent: ((EventType, Int) -> Unit)? = null
@@ -103,6 +110,7 @@ class RaceGame {
                 }
                 EventType.HONK -> if (kart == player && banner.isEmpty()) showBanner("HONK!", 0.6f)
                 EventType.KNOCKOUT -> if (kart == player) showBanner("Bye, ${Racers.all[events.kart(i + 1)].name}!", 1.4f)
+                EventType.SWIRL -> if (kart == player) showBanner("Wheee!", 0.9f)
                 EventType.OUT -> if (kart == player) showBanner("Shoved off!", 1.4f)
                 EventType.FINISH -> if (kart == player) showBanner("Finish!", 2f)
                 else -> {}
@@ -116,6 +124,7 @@ class RaceGame {
         place = playerKart.place
         lap = race.lapOf(playerKart)
         meter = (playerKart.boostMeter * 60).toInt() / 60f
+        if (playerKart.outStage == OutStage.DRAGGING && banner.isEmpty()) showBanner("Hold BOOST to pull!", 0.3f)
         if (++frames % 8 == 0) progressTick++
         bannerTime -= seconds
         if (bannerTime <= 0f && banner.isNotEmpty()) banner = ""

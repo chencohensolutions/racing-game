@@ -1,13 +1,13 @@
 package racing.core
 
 /** KNOCKOUT names the kart that shoved a rival off the road, and the OUT right after it names the rival. */
-enum class EventType { COUNTDOWN, GO, DRIFT_START, DRIFT_BURST, BOOST_START, HONK, HONKED_AT, BUMP, WALL_HIT, KNOCKOUT, OUT, LAP, FINISH }
+enum class EventType { COUNTDOWN, GO, DRIFT_START, DRIFT_BURST, BOOST_START, HONK, HONKED_AT, BUMP, WALL_HIT, SWIRL, KNOCKOUT, OUT, LAP, FINISH }
 
 /**
  * Things that happened since the view last looked, for sounds and effects.
  * The space is fixed so a race creates no garbage; if the view stops reading, new events are dropped.
  */
-class RaceEvents(private val capacity: Int = 128) {
+class RaceEvents(private val capacity: Int = 256) {
     private val types = Array(capacity) { EventType.GO }
     private val karts = IntArray(capacity)
     var size = 0; private set

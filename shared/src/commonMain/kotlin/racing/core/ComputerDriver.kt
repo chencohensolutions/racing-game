@@ -46,7 +46,7 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
         val track = race.track
         val own = track.offsetAt(kart.x, kart.z, kart.sample)
         for (other in race.karts) {
-            if (other === kart || other.out > 0f || other.safe > 0f) continue
+            if (other === kart || other.isOut || other.safe > 0f) continue
             if (abs(other.travelled - kart.travelled) > 4f) continue
             val theirs = track.offsetAt(other.x, other.z, other.sample)
             if (abs(theirs - own) > 6f || abs(theirs) < abs(own) || abs(theirs) < track.halfWidth * 0.3f) continue

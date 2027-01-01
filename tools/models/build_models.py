@@ -227,6 +227,9 @@ def kart(name, body, trim, driver):
     join("eyes", (0, -1.2, .9))
 
     driver()
+    # Big feet, hidden in the kart until the driver has to get out.
+    for side in (-1, 1):
+        ball((side * .25, .02, .73), (.2, .34, .11), ORANGE, detail=8)
     join("driver", (0, .2, .95))
 
     for end, y, r in (("f", -.85, .40), ("b", .88, .50)):

@@ -13,7 +13,7 @@ class TrackLayout(val track: Track, val props: List<Prop>)
 
 object Tracks {
     internal const val MIDDLE_X = -131f
-    private const val ARCH_SCALE = 1.65f
+    private const val ARCH_SCALE = 1.5f
     internal const val MIDDLE_Z = 20f
 
     /** How wide the hill model is at scale 1. */
@@ -48,7 +48,7 @@ object Tracks {
                 -8f, -135f,
                 0f, -70f,
             ),
-            halfWidth = 7.5f,
+            halfWidth = 8.5f,
         )
         return TrackLayout(track, scenery(track))
     }
@@ -64,7 +64,7 @@ object Tracks {
             if (kind != PropKind.DONUT_ARCH && !clearOfRoad(track, px, pz, 2.5f * scale)) return
             val yaw = atan2(track.dirX[i], track.dirZ[i])
             val distance = if (offset < 0f) -offset else offset
-            props += Prop(kind, px, y + TrackGeometry.groundHeight(distance - track.halfWidth), pz, yaw, scale)
+            props += Prop(kind, px, y + TrackGeometry.groundHeight(distance - track.halfWidth) - if (offset == 0f) 0f else 0.2f, pz, yaw, scale)
         }
 
         beside(14f, 0f, PropKind.DONUT_ARCH, ARCH_SCALE)

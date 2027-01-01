@@ -72,6 +72,7 @@ class RaceRenderer(
     private val sky = KTX1Loader.createSkybox(engine, files.readBuffer("environment/sky_skybox.ktx"))
     private val track = TrackMesh(engine, scene, files, TrackGeometry(game.layout.track))
     private val models = Models(engine, scene, files)
+    private val mirror = RearMirror(engine, scene, colours)
     private val karts: List<KartView>
     private val puffs: Puffs
 
@@ -114,6 +115,11 @@ class RaceRenderer(
         val target = swapChain ?: return
         if (!window.isReadyToRender || !renderer.beginFrame(target, now)) return
         renderer.render(view)
+        val area = game.mirror
+        if (area != null && area.width > 0 && area.height > 0) {
+            mirror.update(game.session.poses[game.player], chase.yaw, area, surfaceView.height)
+            renderer.render(mirror.view)
+        }
         renderer.endFrame()
         stats.drawn(now)
         if (!game.ready) waitForFirstPicture()
@@ -147,7 +153,7 @@ class RaceRenderer(
         puffs.burst(type, game.session.poses[kart])
         if (kart != game.player) return
         when (type) {
-            EventType.WALL_HIT, EventType.BUMP, EventType.KNOCKOUT, EventType.OUT -> {
+            EventType.WALL_HIT, EventType.BUMP, EventType.SWIRL, EventType.KNOCKOUT, EventType.OUT -> {
                 chase.bump()
                 surfaceView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
@@ -220,6 +226,7 @@ class RaceRenderer(
         engine.destroyEntity(sun)
         engine.destroyRenderer(renderer)
         engine.destroyView(view)
+        mirror.destroy()
         engine.destroyScene(scene)
         engine.destroyColorGrading(colours)
         engine.destroyCameraComponent(cameraEntity)
