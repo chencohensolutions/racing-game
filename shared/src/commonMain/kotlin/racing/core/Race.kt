@@ -74,7 +74,7 @@ class Race(
             val kart = karts[k]
             val input = inputs[k]
             if (k !in playerIds || kart.finished) drivers[k].drive(this, input, dt)
-            if (k !in playerIds) kart.catchUp = 1f + ((order[0].travelled - kart.travelled) / 1200f).coerceIn(0f, 0.07f)
+            if (k !in playerIds) kart.catchUp = 1f + ((order[0].travelled - kart.travelled) / 1200f).coerceIn(0f, 0.05f)
             if (input.honk && kart.out <= 0f) honk(kart)
             val lapBefore = lapOf(kart)
             val bonus = 1f + 0.12f * (kart.place - 1)

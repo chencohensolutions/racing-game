@@ -13,7 +13,7 @@ class TrackLayout(val track: Track, val props: List<Prop>)
 
 object Tracks {
     internal const val MIDDLE_X = -131f
-    private const val ARCH_SCALE = 1.4f
+    private const val ARCH_SCALE = 1.65f
     internal const val MIDDLE_Z = 20f
 
     /** How wide the hill model is at scale 1. */

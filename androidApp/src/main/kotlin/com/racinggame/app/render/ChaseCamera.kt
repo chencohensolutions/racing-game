@@ -17,6 +17,12 @@ internal class ChaseCamera(private val camera: Camera) {
     private var clock = 0f
     private var started = false
 
+    // When a kart is put back on the road it jumps. The camera slides after it instead of jumping too.
+    private var lastX = 0f
+    private var lastZ = 0f
+    private var slideX = 0f
+    private var slideZ = 0f
+
     fun bump() {
         shake = 1f
     }
@@ -29,7 +35,24 @@ internal class ChaseCamera(private val camera: Camera) {
         if (!started) {
             started = true
             yaw = pose.yaw
+            lastX = pose.x
+            lastZ = pose.z
+            slideX = 0f
+            slideZ = 0f
         }
+        val jumpX = lastX - pose.x
+        val jumpZ = lastZ - pose.z
+        val possible = 3f + 60f * seconds
+        if (jumpX * jumpX + jumpZ * jumpZ > possible * possible) {
+            slideX += jumpX
+            slideZ += jumpZ
+        }
+        lastX = pose.x
+        lastZ = pose.z
+        slideX = ease(slideX, 0f, 7f, seconds)
+        slideZ = ease(slideZ, 0f, 7f, seconds)
+        val x = pose.x + slideX
+        val z = pose.z + slideZ
         clock += seconds
         if (kart.finished) yaw = wrapAngle(yaw + seconds * 0.7f)
         else yaw = wrapAngle(yaw + wrapAngle(pose.yaw - yaw) * (1f - exp(-6f * seconds)))
@@ -42,8 +65,8 @@ internal class ChaseCamera(private val camera: Camera) {
         val lift = pose.y * 0.4f
         camera.setProjection(field.toDouble(), aspect, 0.8, 1000.0, Camera.Fov.VERTICAL)
         camera.lookAt(
-            (pose.x - s * BEHIND + c * wobble).toDouble(), (UP + lift + wobble).toDouble(), (pose.z - c * BEHIND - s * wobble).toDouble(),
-            (pose.x + s * AHEAD).toDouble(), (LOOK_UP + lift).toDouble(), (pose.z + c * AHEAD).toDouble(),
+            (x - s * BEHIND + c * wobble).toDouble(), (UP + lift + wobble).toDouble(), (z - c * BEHIND - s * wobble).toDouble(),
+            (x + s * AHEAD).toDouble(), (LOOK_UP + lift).toDouble(), (z + c * AHEAD).toDouble(),
             0.0, 1.0, 0.0,
         )
     }

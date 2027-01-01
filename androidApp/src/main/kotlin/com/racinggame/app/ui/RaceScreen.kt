@@ -118,7 +118,7 @@ private fun Hud(game: RaceGame) {
         Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 62.dp), Ink.yellow)
         if (game.showSteeringHint) {
             PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
-                Words("Slide your thumb here to steer.\nKeep turning to drift and fill BOOST.\nRam rivals near the edge to shove them off.", 15.sp)
+                Words("Slide here to steer. Long turns fill BOOST.\nRam rivals near the edge to shove them off.", 15.sp)
             }
         }
         DriveButtons(game, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))

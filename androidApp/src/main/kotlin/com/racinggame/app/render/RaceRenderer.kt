@@ -187,14 +187,7 @@ class RaceRenderer(
             enabled = true
             sampleCount = 4
         }
-        // Draws fewer pixels for a moment instead of dropping frames.
-        view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
-            enabled = true
-            homogeneousScaling = true
-            minScale = 0.75f
-            maxScale = 1f
-            quality = View.QualityLevel.MEDIUM
-        }
+        // Dynamic resolution stays off: each change of size makes every edge jump, which looks like flickering.
     }
 
     private fun placeScenery() {

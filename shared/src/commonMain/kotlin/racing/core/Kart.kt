@@ -254,7 +254,7 @@ internal object KartPhysics {
         kart.motionYaw = kart.yaw
         kart.pushX = 0f
         kart.pushZ = 0f
-        kart.height = 1.2f
+        kart.height = 4f
         kart.riseSpeed = 0f
         kart.ground = Track.ROAD_HEIGHT
         kart.onGrass = false
