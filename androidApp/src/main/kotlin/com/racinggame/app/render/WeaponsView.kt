@@ -48,15 +48,16 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
                 ground.place(puddles[i], matrix.set(puddle.x, Track.ROAD_HEIGHT + 0.01f + i * 0.004f, puddle.z, yaw = i * 1.1f, scaleX = size), puddle.sample)
             }
         }
-        for (i in gloves.indices) drawPunch(i, karts[i], poses[i])
+        for (i in gloves.indices) {
+            if (i < karts.size && karts[i].punchTime > 0f) drawPunch(i, karts[i], poses[i])
+            else {
+                ground.hide(gloves[i])
+                ground.hide(arms[i])
+            }
+        }
     }
 
     private fun drawPunch(i: Int, kart: Kart, pose: KartPose) {
-        if (kart.punchTime <= 0f) {
-            ground.hide(gloves[i])
-            ground.hide(arms[i])
-            return
-        }
         // Shoots out fast and comes back slower.
         val t = 1f - kart.punchTime / Weapons.PUNCH_SECONDS
         val reach = max(0.1f, if (t < 0.25f) sin(t / 0.25f * PI.toFloat() / 2) else cos((t - 0.25f) / 0.75f * PI.toFloat() / 2)) * 2.9f

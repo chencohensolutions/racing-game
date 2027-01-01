@@ -111,6 +111,7 @@ internal fun FriendsScreen(game: RaceGame) {
                 Friends.Step.HOSTING -> {
                     Title(friends.roomName, 42.sp, colour = Ink.yellow)
                     Faces(friends.people)
+                    RacersChoice(friends)
                     if (friends.people < 2) Note("Waiting for friends. They tap Join and pick \"${friends.roomName}\".")
                     else ToyButton("Start the race", Ink.yellow, 26.sp, onClick = friends::startRace)
                 }
@@ -139,6 +140,19 @@ internal fun FriendsScreen(game: RaceGame) {
 @Composable
 private fun Note(text: String) {
     PuffyBox(Modifier.fillMaxWidth(), Ink.cream, 20.dp, PaddingValues(16.dp, 10.dp)) { Words(text, 16.sp) }
+}
+
+/** How many karts race: from only the people who are in, up to a full road. */
+@Composable
+private fun RacersChoice(friends: Friends) {
+    val computers = friends.racers - friends.people
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        ToyButton("−", if (computers > 0) Ink.pink else Ink.faded, 24.sp) { friends.changeRacers(more = false) }
+        PuffyBox(Modifier.width(250.dp), Ink.cream, 20.dp, PaddingValues(12.dp, 10.dp)) {
+            Words(if (computers > 0) "${friends.racers} racers, $computers by computer" else "Only people", 16.sp)
+        }
+        ToyButton("+", if (friends.racers < Room.KARTS) Ink.pink else Ink.faded, 24.sp) { friends.changeRacers(more = true) }
+    }
 }
 
 /** Who is in, as the animals they will drive. */

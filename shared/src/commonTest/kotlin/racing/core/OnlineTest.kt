@@ -163,4 +163,43 @@ class OnlineTest {
         assertTrue(party.guests[0].session !== old)
         assertEquals(Phase.COUNTDOWN, party.guests[0].session!!.race.phase)
     }
+
+    @Test
+    fun theHostChoosesHowManyRace() {
+        val party = Party(1, 0.03f, 0.02f)
+        val host = party.host
+        party.run(1f)
+        assertEquals(8, host.racers)
+        host.addRacer()
+        assertEquals(8, host.racers)
+        repeat(3) { host.removeRacer() }
+        assertEquals(5, host.racers)
+        host.start()
+        party.run(8f)
+        val guest = party.guests[0]
+        for (race in listOf(host.session!!.race, guest.session!!.race)) {
+            assertEquals(5, race.karts.size)
+            assertEquals(2, race.karts.count { race.isPlayer(it.id) })
+        }
+        repeat(9) { host.removeRacer() }
+        assertEquals(2, host.racers)
+        host.start()
+        party.run(8f)
+        assertEquals(2, guest.session!!.race.karts.size)
+        assertTrue(abs(guest.session!!.race.karts[0].travelled - host.session!!.race.karts[0].travelled) < 25f)
+        host.addRacer()
+        assertEquals(3, host.racers)
+    }
+
+    @Test
+    fun onlyPeopleStaysOnlyPeopleWhenSomebodyJoins() {
+        val party = Party(3, 0.02f, 0.01f)
+        repeat(8) { party.host.removeRacer() }
+        assertEquals(1, party.host.racers)
+        party.run(1f)
+        assertEquals(4, party.host.racers)
+        party.host.start()
+        party.run(5f)
+        for (guest in party.guests) assertEquals(4, guest.session!!.race.karts.size)
+    }
 }

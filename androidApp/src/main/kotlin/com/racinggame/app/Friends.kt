@@ -27,6 +27,7 @@ class Friends internal constructor(context: Context, private val track: Track) {
     internal var missing by mutableStateOf<NearbyPhones.Missing?>(null); private set
     var found by mutableStateOf<List<FoundRoom>>(emptyList()); private set
     var people by mutableIntStateOf(1); private set
+    var racers by mutableIntStateOf(Room.KARTS); private set
     var roomName by mutableStateOf(""); private set
 
     var room: Room? = null; private set
@@ -56,6 +57,13 @@ class Friends internal constructor(context: Context, private val track: Track) {
         phones.join(choice.phone as NearbyPhones.Found)
     }
 
+    /** One computer driver more or less. Only the host can do this. */
+    fun changeRacers(more: Boolean) {
+        val room = room as? HostRoom ?: return
+        if (more) room.addRacer() else room.removeRacer()
+        racers = room.racers
+    }
+
     /** Only the host can do this. */
     fun startRace() {
         (room as? HostRoom)?.start()
@@ -83,6 +91,7 @@ class Friends internal constructor(context: Context, private val track: Track) {
         val room = room ?: return
         room.update()
         people = room.people
+        if (room is HostRoom) racers = room.racers
         if (room.isOpen) return
         close(if ((room as? GuestRoom)?.refused == true) "That race is full, or one of you needs to update the game." else "The other phone left.")
     }

@@ -14,7 +14,7 @@ sealed class Room(protected val track: Track) {
 
     abstract fun update()
 
-    protected fun newRace(seed: Int, people: Int) = Race(track, KARTS, seed = seed, playerIds = (0 until people).toSet())
+    protected fun newRace(seed: Int, people: Int, racers: Int) = Race(track, racers, seed = seed, playerIds = (0 until people).toSet())
 
     companion object {
         const val KARTS = 8
@@ -29,6 +29,20 @@ class HostRoom(track: Track, private var nextSeed: Int) : Room(track) {
 
     override val me get() = 0
     override val people get() = 1 + greeted.size
+
+    private var wanted = KARTS
+
+    /** How many karts race. The computer drives the ones without a person. Never fewer than the people who are in. */
+    val racers: Int get() = maxOf(wanted, people)
+
+    fun addRacer() {
+        wanted = minOf(racers + 1, KARTS)
+    }
+
+    /** Down to only people. That choice stays when more of them come in. */
+    fun removeRacer() {
+        wanted = if (racers - 1 <= people) 0 else racers - 1
+    }
     override var session: HostSession? = null; private set
     override val isOpen get() = true
 
@@ -46,10 +60,11 @@ class HostRoom(track: Track, private var nextSeed: Int) : Room(track) {
             s.int(raceNumber)
             s.int(nextSeed)
             s.byte(people)
+            s.byte(racers)
             s.byte(i + 1)
             link.send(s.toBytes())
         }
-        session = HostSession(newRace(nextSeed, people), raceNumber, greeted.toList())
+        session = HostSession(newRace(nextSeed, people, racers), raceNumber, greeted.toList())
     }
 
     override fun update() {
@@ -127,8 +142,9 @@ class GuestRoom(track: Track, private val host: Link) : Room(track) {
                 raceNumber = s.int(0)
                 val seed = s.int(0)
                 people = s.byte(0)
+                val racers = s.byte(0)
                 me = s.byte(0)
-                session = GuestSession(newRace(seed, people), raceNumber, me, host)
+                session = GuestSession(newRace(seed, people, racers), raceNumber, me, host)
             }
             Message.STATE -> if (s.int(0) == raceNumber) session?.receive(s)
             else -> {}

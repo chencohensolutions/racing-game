@@ -44,6 +44,9 @@ internal class KartView(private val transforms: TransformManager, private val gr
     private var eyeSize = 1f
     private var eyeOpen = 1f
 
+    /** For a race with fewer karts. */
+    fun hide() = ground.hide(root)
+
     fun update(kart: Kart, pose: KartPose, seconds: Float) {
         clock += seconds
         val speedShare = (abs(kart.speed) / 34f).coerceIn(0f, 1.4f)

@@ -154,7 +154,7 @@ class RaceRenderer(
             shownSession = session
             chase.restart()
         }
-        for (i in karts.indices) karts[i].update(session.race.karts[i], session.poses[i], seconds)
+        for (i in karts.indices) if (i < session.race.karts.size) karts[i].update(session.race.karts[i], session.poses[i], seconds) else karts[i].hide()
         puffs.update(session.race.karts, session.poses, seconds)
         juice.fade(seconds)
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
