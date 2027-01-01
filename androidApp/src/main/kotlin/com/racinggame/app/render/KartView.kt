@@ -131,7 +131,7 @@ internal class KartView(private val transforms: TransformManager, private val gr
             OutStage.DRAGGING -> {
                 // Walks from the side to the front, then pulls backwards, leaning away from the kart.
                 val walk = smooth(t * 4f)
-                val pull = 0.25f + 0.3f * abs(sin(t * 3f * HALF_TURN))
+                val pull = 0.25f + 0.3f * abs(sin(t * 2f * HALF_TURN))
                 matrix.set(
                     BESIDE * (1f - smooth(walk * 2f - 1f)), STANDING + abs(step) * 0.14f, IN_FRONT * smooth(walk * 2f),
                     yaw = -QUARTER - QUARTER * walk, pitch = -pull * walk, roll = step * 0.16f,

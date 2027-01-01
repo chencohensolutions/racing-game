@@ -82,7 +82,7 @@ internal object OffRoadRescue {
         val goalZ = track.z[i] - track.dirX[i] * goal
         val dx = goalX - kart.dragFromX
         val dz = goalZ - kart.dragFromZ
-        // Pulls in jerks: three heaves with a short rest after each.
+        // Pulls in jerks: two heaves with a short rest between them.
         val t = minOf(1f, kart.outProgress) * HEAVES
         val heave = t.toInt().toFloat()
         val part = t - heave
@@ -113,8 +113,10 @@ internal object OffRoadRescue {
         kart.onGrass = false
         kart.ground = Track.ROAD_HEIGHT
         kart.safe = KartRules.SAFE_SECONDS
-        KartPhysics.setSpeed(kart, 16f)
+        KartPhysics.setSpeed(kart, 28f)
+        // A full bar, so the kart can fight its way back.
+        kart.boostMeter = 1f
     }
 
-    private const val HEAVES = 3
+    private const val HEAVES = 2
 }

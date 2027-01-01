@@ -34,7 +34,7 @@ class KartInput {
  * What happens to a kart that was shoved off the road: it flies and lands on its roof, the driver climbs out,
  * flips it over, drags it back to the road and jumps in.
  */
-enum class OutStage(val seconds: Float) { RACING(0f), FLYING(0.95f), CLIMBING(0.45f), FLIPPING(0.5f), DRAGGING(1.4f), JUMPING_IN(0.35f) }
+enum class OutStage(val seconds: Float) { RACING(0f), FLYING(0.95f), CLIMBING(0.35f), FLIPPING(0.45f), DRAGGING(0.6f), JUMPING_IN(0.25f) }
 
 enum class Face { HAPPY, SMUG, SHOCKED, DIZZY }
 
