@@ -20,6 +20,9 @@ android {
         }
     }
 
+    // The GitHub release workflow names the owner's key here. Everywhere else it is ~/.android/debug.keystore.
+    providers.environmentVariable("RACING_KEYSTORE").orNull?.let { signingConfigs.getByName("debug").storeFile = file(it) }
+
     buildTypes {
         release {
             isMinifyEnabled = true
