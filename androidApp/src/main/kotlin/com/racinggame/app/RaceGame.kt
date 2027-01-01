@@ -33,6 +33,7 @@ class RaceGame(context: Context) {
 
     val layout = Tracks.donutHills()
     val friends = Friends(context, layout.track)
+    val updates = Updates(context)
     private var racesStarted = 1
 
     /** Behind the home screen the computer races alone. */

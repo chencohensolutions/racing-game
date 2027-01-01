@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import com.racinggame.app.NearbyPhones
 import com.racinggame.app.NearbyPhones.Missing
 import com.racinggame.app.RaceGame
 import com.racinggame.app.Racers
+import com.racinggame.app.Updates
 import racing.core.Room
 
 @Composable
@@ -51,6 +53,33 @@ internal fun Home(game: RaceGame) {
         ToyButton("Race friends", Ink.pink, 24.sp, Modifier.width(260.dp), onClick = game::openFriends)
         Words("Version $version", 14.sp, colour = Ink.cream)
     }
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.BottomEnd) { UpdateCorner(game.updates) }
+}
+
+@Composable
+private fun UpdateCorner(updates: Updates) {
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        when (val state = updates.state) {
+            Updates.State.UpToDate -> {}
+            is Updates.State.Found -> ToyButton("Get version ${state.version}", Ink.green, 20.sp, onClick = updates::update)
+            is Updates.State.Downloading -> UpdateNote("Getting version ${state.version}: ${state.percent}%")
+            is Updates.State.Ready -> {
+                UpdateNote("The game closes to update. Open it again after that.")
+                ToyButton("Install version ${state.version}", Ink.green, 20.sp, onClick = updates::update)
+            }
+            is Updates.State.Installing -> UpdateNote("Installing version ${state.version}...")
+            is Updates.State.Failed -> {
+                UpdateNote(state.why)
+                ToyButton("Try again", Ink.green, 20.sp, onClick = updates::update)
+            }
+        }
+        ToyButton(if (updates.automatic) "Auto update: on" else "Auto update: off", if (updates.automatic) Ink.cream else Ink.faded, 16.sp, onClick = updates::changeAutomatic)
+    }
+}
+
+@Composable
+private fun UpdateNote(text: String) {
+    PuffyBox(Modifier.widthIn(max = 260.dp), Ink.cream, 18.dp, PaddingValues(14.dp, 8.dp)) { Words(text, 14.sp) }
 }
 
 @Composable
@@ -89,7 +118,7 @@ internal fun FriendsScreen(game: RaceGame) {
     }
 
     Box(Modifier.fillMaxSize().background(Ink.dark.copy(alpha = 0.4f)).safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(420.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.width(420.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (friends.step) {
                 Friends.Step.CHOOSE -> {
                     Title("Race friends", 42.sp)

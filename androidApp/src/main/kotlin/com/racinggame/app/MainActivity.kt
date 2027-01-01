@@ -22,6 +22,16 @@ class MainActivity : ComponentActivity() {
         setContent { RaceScreen(game) }
     }
 
+    override fun onStart() {
+        super.onStart()
+        game.updates.onShown()
+    }
+
+    override fun onStop() {
+        game.updates.onHidden(idle = game.screen == RaceGame.Screen.HOME)
+        super.onStop()
+    }
+
     override fun onPause() {
         game.pause()
         super.onPause()
