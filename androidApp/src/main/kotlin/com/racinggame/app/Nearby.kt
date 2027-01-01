@@ -1,10 +1,14 @@
 package com.racinggame.app
 
 import android.Manifest
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.os.Build
 import android.util.Log
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.AdvertisingOptions
@@ -32,10 +36,13 @@ internal class NearbyPhones(private val context: Context) {
     interface Listener {
         fun onFound(rooms: List<Found>)
         fun onConnected(link: Link)
-        fun onProblem(problem: Problem)
+        fun onProblem(problem: Problem, code: Int?)
     }
 
     enum class Problem { CANNOT_START, CANNOT_JOIN }
+
+    /** Something on this phone that keeps it from finding others. */
+    enum class Missing { PLAY_SERVICES, PERMISSION, LOCATION, BLUETOOTH }
 
     private val client = Nearby.getConnectionsClient(context)
     private val rooms = linkedMapOf<String, Found>()
@@ -88,7 +95,7 @@ internal class NearbyPhones(private val context: Context) {
         // Starting twice is fine.
         if (code == ConnectionsStatusCodes.STATUS_ALREADY_ADVERTISING || code == ConnectionsStatusCodes.STATUS_ALREADY_DISCOVERING) return
         Log.w("Racing", "Nearby: $problem", cause)
-        listener?.onProblem(problem)
+        listener?.onProblem(problem, code)
     }
 
     private val discovery = object : EndpointDiscoveryCallback() {
@@ -113,7 +120,7 @@ internal class NearbyPhones(private val context: Context) {
             val to = listener
             if (!result.status.isSuccess) {
                 Log.w("Racing", "Nearby: not connected, ${result.status}")
-                if (rooms.isNotEmpty()) to?.onProblem(Problem.CANNOT_JOIN)
+                if (rooms.isNotEmpty()) to?.onProblem(Problem.CANNOT_JOIN, result.status.statusCode)
                 return
             }
             if (to == null) return client.disconnectFromEndpoint(id)
@@ -167,6 +174,20 @@ internal class NearbyPhones(private val context: Context) {
             else -> arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
         }
 
-        fun isAllowed(context: Context) = permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        /** The first thing to put right, or null when this phone is ready. */
+        fun missing(context: Context): Missing? = when {
+            GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) != ConnectionResult.SUCCESS -> Missing.PLAY_SERVICES
+            permissions.any { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } -> Missing.PERMISSION
+            // Up to Android 12, looking for Bluetooth devices only works with Location turned on.
+            Build.VERSION.SDK_INT < 33 && !isLocationOn(context) -> Missing.LOCATION
+            context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == false -> Missing.BLUETOOTH
+            else -> null
+        }
+
+        private fun isLocationOn(context: Context): Boolean {
+            val location = context.getSystemService(LocationManager::class.java) ?: return true
+            if (Build.VERSION.SDK_INT >= 28) return location.isLocationEnabled
+            return location.isProviderEnabled(LocationManager.GPS_PROVIDER) || location.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }
     }
 }

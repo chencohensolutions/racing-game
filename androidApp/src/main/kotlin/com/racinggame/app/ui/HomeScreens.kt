@@ -1,5 +1,10 @@
 package com.racinggame.app.ui
 
+import android.bluetooth.BluetoothAdapter
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -28,12 +33,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.racinggame.app.Friends
 import com.racinggame.app.NearbyPhones
+import com.racinggame.app.NearbyPhones.Missing
 import com.racinggame.app.RaceGame
 import com.racinggame.app.Racers
 import racing.core.Room
 
 @Composable
 internal fun Home(game: RaceGame) {
+    val context = LocalContext.current
+    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -41,6 +49,7 @@ internal fun Home(game: RaceGame) {
         Title("Donut Hills", 58.sp, colour = Ink.yellow)
         ToyButton("Race", Ink.yellow, 30.sp, Modifier.width(260.dp), onClick = game::restart)
         ToyButton("Race friends", Ink.pink, 24.sp, Modifier.width(260.dp), onClick = game::openFriends)
+        Words("Version $version", 14.sp, colour = Ink.cream)
     }
 }
 
@@ -49,14 +58,34 @@ internal fun FriendsScreen(game: RaceGame) {
     val friends = game.friends
     val context = LocalContext.current
     var afterwards by remember { mutableStateOf({}) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
-        if (answers.values.all { it }) afterwards() else friends.notAllowed()
+
+    fun whenReady(action: () -> Unit) {
+        val missing = NearbyPhones.missing(context)
+        if (missing == null) action() else friends.needs(missing)
     }
 
-    fun whenAllowed(action: () -> Unit) {
-        if (NearbyPhones.isAllowed(context)) return action()
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { whenReady(afterwards) }
+
+    fun start(action: () -> Unit) {
         afterwards = action
-        ask.launch(NearbyPhones.permissions)
+        // Android shows nothing when the player said no before. Then the screen offers the settings.
+        if (NearbyPhones.missing(context) == Missing.PERMISSION) ask.launch(NearbyPhones.permissions) else whenReady(action)
+    }
+
+    fun putRight(missing: Missing) {
+        val app = Uri.fromParts("package", context.packageName, null)
+        val intent = when (missing) {
+            Missing.PLAY_SERVICES -> Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.gms"))
+            Missing.PERMISSION -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)
+            Missing.LOCATION -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            Missing.BLUETOOTH -> Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
+        }
+        try {
+            context.startActivity(intent)
+            friends.close()
+        } catch (_: ActivityNotFoundException) {
+            // The note still says what to turn on.
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Ink.dark.copy(alpha = 0.4f)).safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -65,9 +94,18 @@ internal fun FriendsScreen(game: RaceGame) {
                 Friends.Step.CHOOSE -> {
                     Title("Race friends", 42.sp)
                     Note(friends.problem.ifEmpty { "Up to ${Room.MAX_PEOPLE} phones in the same room. No internet needed. One of you hosts, the others join." })
+                    friends.missing?.let { missing ->
+                        val label = when (missing) {
+                            Missing.PLAY_SERVICES -> "Update it"
+                            Missing.PERMISSION -> "Open permissions"
+                            Missing.LOCATION -> "Turn on Location"
+                            Missing.BLUETOOTH -> "Turn on Bluetooth"
+                        }
+                        ToyButton(label, Ink.yellow, 22.sp) { putRight(missing) }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ToyButton("Host", Ink.yellow, 26.sp) { whenAllowed(friends::host) }
-                        ToyButton("Join", Ink.pink, 26.sp) { whenAllowed(friends::search) }
+                        ToyButton("Host", Ink.yellow, 26.sp) { start(friends::host) }
+                        ToyButton("Join", Ink.pink, 26.sp) { start(friends::search) }
                     }
                 }
                 Friends.Step.HOSTING -> {

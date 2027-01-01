@@ -22,6 +22,9 @@ class Friends internal constructor(context: Context, private val track: Track) {
 
     var step by mutableStateOf(Step.CHOOSE); private set
     var problem by mutableStateOf(""); private set
+
+    /** What the player can put right with one button, when that is the [problem]. */
+    internal var missing by mutableStateOf<NearbyPhones.Missing?>(null); private set
     var found by mutableStateOf<List<FoundRoom>>(emptyList()); private set
     var people by mutableIntStateOf(1); private set
     var roomName by mutableStateOf(""); private set
@@ -70,6 +73,7 @@ class Friends internal constructor(context: Context, private val track: Track) {
         room = null
         step = Step.CHOOSE
         problem = why
+        missing = null
         found = emptyList()
         people = 1
     }
@@ -83,8 +87,16 @@ class Friends internal constructor(context: Context, private val track: Track) {
         close(if ((room as? GuestRoom)?.refused == true) "That race is full, or one of you needs to update the game." else "The other phone left.")
     }
 
-    fun notAllowed() {
-        problem = "Without this permission phones can't find each other."
+    internal fun needs(missing: NearbyPhones.Missing) {
+        close(
+            when (missing) {
+                NearbyPhones.Missing.PLAY_SERVICES -> "Racing friends needs a newer Google Play services on this phone."
+                NearbyPhones.Missing.PERMISSION -> "Phones can't find each other until you allow it in this game's permissions."
+                NearbyPhones.Missing.LOCATION -> "Turn on Location. This Android version needs it to find phones close by. The game doesn't look at where you are."
+                NearbyPhones.Missing.BLUETOOTH -> "Turn on Bluetooth, so phones can find each other."
+            },
+        )
+        this.missing = missing
     }
 
     private val listener = object : NearbyPhones.Listener {
@@ -101,11 +113,11 @@ class Friends internal constructor(context: Context, private val track: Track) {
             }
         }
 
-        override fun onProblem(problem: NearbyPhones.Problem) {
-            if (step == Step.HOSTING || step == Step.SEARCHING) close("Can't look for phones. Are Bluetooth and Wi-Fi on?")
+        override fun onProblem(problem: NearbyPhones.Problem, code: Int?) {
+            if (step == Step.HOSTING || step == Step.SEARCHING) close("Can't look for phones. Turn Bluetooth and Wi-Fi off and on, then try again. (Code ${code ?: "unknown"})")
             else if (step == Step.JOINING) {
                 search()
-                this@Friends.problem = "That didn't work. Try again."
+                this@Friends.problem = "That didn't work. Try again. (Code ${code ?: "unknown"})"
             }
         }
     }
