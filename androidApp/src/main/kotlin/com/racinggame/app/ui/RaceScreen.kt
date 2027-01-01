@@ -66,6 +66,7 @@ fun RaceScreen(game: RaceGame) {
             when {
                 results != null -> Results(results, game::restart)
                 game.paused -> PauseMenu(game, if (canUseVulkan) vulkan else null) { vulkan = it }
+                !game.ready -> Title("Warming up the ducks...", 34.sp, Modifier.align(Alignment.Center))
                 else -> Hud(game)
             }
             Words(

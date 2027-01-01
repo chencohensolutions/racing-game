@@ -44,12 +44,14 @@ class RaceRenderer(
     private var running = false
     private var lastFrame = 0L
     private var shownSession: RaceSession? = null
+    private var framesSent = 0
+    private var firstPicture: Fence? = null
 
     init {
         Gltfio.init()
         Utils.init()
         engine = Engine.Builder().backend(backend).build()
-        engine.setAutomaticInstancingEnabled(true)
+        // Automatic instancing stays off: with it, models were drawn at each other's places.
     }
 
     private val renderer = engine.createRenderer()
@@ -84,6 +86,7 @@ class RaceRenderer(
         puffs = Puffs(engine.transformManager, smoke)
 
         game.onEvent = ::onEvent
+        game.ready = false
         window.renderCallback = WindowCallback()
         window.attachTo(surfaceView)
     }
@@ -113,6 +116,18 @@ class RaceRenderer(
         renderer.render(view)
         renderer.endFrame()
         stats.drawn(now)
+        if (!game.ready) waitForFirstPicture()
+    }
+
+    /** The first frames prepare shaders, which can take seconds. The race waits until the GPU has really drawn them. */
+    private fun waitForFirstPicture() {
+        framesSent++
+        if (framesSent < 3) return
+        val fence = firstPicture ?: engine.createFence().also { firstPicture = it }
+        if (fence.wait(Fence.Mode.FLUSH, 0) == Fence.FenceStatus.TIMEOUT_EXPIRED) return
+        engine.destroyFence(fence)
+        firstPicture = null
+        game.ready = true
     }
 
     private fun moveEverything(seconds: Float) {
@@ -179,7 +194,7 @@ class RaceRenderer(
         val matrix = Transform()
         for ((kind, props) in game.layout.props.groupBy { it.kind }) {
             val casts = kind != PropKind.HILL && kind != PropKind.CLOUD
-            val copies = models.loadMany(kind.name.lowercase(), props.size, casts)
+            val copies = models.loadMany(kind.name.lowercase(), props.size, casts, matte = kind == PropKind.HILL)
             for (i in props.indices) {
                 val prop = props[i]
                 transforms.setTransform(
@@ -194,6 +209,7 @@ class RaceRenderer(
         stop()
         game.onEvent = null
         window.detach()
+        firstPicture?.let { engine.destroyFence(it) }
         models.destroy()
         track.destroy()
         light.indirectLight?.let { engine.destroyIndirectLight(it) }

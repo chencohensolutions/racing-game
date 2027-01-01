@@ -45,6 +45,9 @@ class RaceGame {
     var results by mutableStateOf<List<RaceResult>?>(null); private set
     var showSteeringHint by mutableStateOf(true); private set
 
+    /** False while the 3D picture is being prepared. The race stands still until then. */
+    var ready by mutableStateOf(false)
+
     /** Hears every race event once, just before it is forgotten. */
     var onEvent: ((EventType, Int) -> Unit)? = null
 
@@ -77,7 +80,7 @@ class RaceGame {
 
     /** Called once for every drawn frame. Returns how far time moved, which is 0 while paused. */
     fun update(frameSeconds: Float): Float {
-        if (paused) return 0f
+        if (paused || !ready) return 0f
         if (steer != 0f) showSteeringHint = false
         session.setPlayerInput(player, steer, boost, honk)
         honk = false
@@ -98,6 +101,7 @@ class RaceGame {
                 EventType.LAP -> if (kart == player) {
                     showBanner(if (race.lapOf(playerKart) == race.laps) "Last lap!" else "Lap ${race.lapOf(playerKart)}", 1.5f)
                 }
+                EventType.HONK -> if (kart == player && banner.isEmpty()) showBanner("HONK!", 0.6f)
                 EventType.FINISH -> if (kart == player) showBanner("Finish!", 2f)
                 else -> {}
             }

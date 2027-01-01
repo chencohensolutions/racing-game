@@ -25,7 +25,7 @@ internal class Models(private val engine: Engine, private val scene: Scene, priv
     private val resources = ResourceLoader(engine)
     private val loaded = mutableListOf<FilamentAsset>()
 
-    // Every model uses the same toy material. Sharing one copy lets Filament draw equal models in one call.
+    // Every model uses the same toy material. Sharing one copy saves work between draws.
     private var toy: MaterialInstance? = null
 
     fun load(name: String, shadows: Boolean = true): FilamentAsset {
@@ -34,20 +34,25 @@ internal class Models(private val engine: Engine, private val scene: Scene, priv
         return asset
     }
 
-    fun loadMany(name: String, count: Int, shadows: Boolean): List<FilamentInstance> {
+    fun loadMany(name: String, count: Int, shadows: Boolean, matte: Boolean = false): List<FilamentInstance> {
         val copies = arrayOfNulls<FilamentInstance>(count)
         val asset = checkNotNull(loader.createInstancedAsset(files.readBuffer("models/$name.glb"), copies)) { "Cannot read $name" }
-        finish(asset, shadows)
+        finish(asset, shadows, matte)
         return copies.map { checkNotNull(it) }
     }
 
-    private fun finish(asset: FilamentAsset, shadows: Boolean) {
+    private fun finish(asset: FilamentAsset, shadows: Boolean, matte: Boolean = false) {
         resources.loadResources(asset)
         asset.releaseSourceData()
         val renderables = engine.renderableManager
         for (entity in asset.renderableEntities) {
             val renderable = renderables.getInstance(entity)
             for (part in 0 until renderables.getPrimitiveCount(renderable)) {
+                if (matte) {
+                    // Grass hills should not shine like toys.
+                    renderables.getMaterialInstanceAt(renderable, part).setParameter("roughnessFactor", 0.95f)
+                    continue
+                }
                 val shared = toy ?: renderables.getMaterialInstanceAt(renderable, part).also { toy = it }
                 renderables.setMaterialInstanceAt(renderable, part, shared)
             }
@@ -59,7 +64,7 @@ internal class Models(private val engine: Engine, private val scene: Scene, priv
 
     fun destroy() {
         for (asset in loaded) scene.removeEntities(asset.entities)
-        // The first model owns the shared material, so it goes last.
+        // The model that owns the shared material came early, so the newest go first.
         for (asset in loaded.asReversed()) loader.destroyAsset(asset)
         resources.destroy()
         loader.destroy()
