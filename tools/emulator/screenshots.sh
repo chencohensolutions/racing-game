@@ -5,6 +5,7 @@ set -euo pipefail
 apk="$1"
 out="$2"
 mkdir -p "$out"
+trap 'adb logcat -d > "$out/log.txt" || true' EXIT
 adb install -r "$apk"
 adb logcat -c
 adb shell am start -W -n com.racinggame.app/.MainActivity
@@ -19,5 +20,4 @@ adb shell input swipe $((w / 4)) $((h / 2)) $((w / 4 + 150)) $((h / 2)) 2500 & s
 adb shell input swipe $((w - 170)) $((h - 170)) $((w - 169)) $((h - 170)) 2500 & sleep 1.5; picture 4-boost; wait
 sleep 12; picture 5-later
 adb shell input keyevent KEYCODE_BACK; sleep 2; picture 6-paused
-adb logcat -d > "$out/log.txt"
 adb shell pidof com.racinggame.app
