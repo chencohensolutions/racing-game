@@ -142,14 +142,18 @@ internal fun DriveButtons(game: RaceGame, modifier: Modifier) {
     Box(modifier.size(210.dp, 205.dp)) {
         RoundButton("HONK", Ink.pink, 54.dp, 13.sp, Modifier.align(Alignment.TopStart).offset(x = 12.dp, y = 30.dp)) { if (it) game.honk() }
         RoundButton(
-            "PUNCH", if (game.punchReady) Ink.red else Ink.faded, 76.dp, 18.sp, Modifier.align(Alignment.BottomStart), Ink.cream,
+            if (game.melonComes) "CATCH!" else "PUNCH", if (game.melonComes) Ink.green else if (game.punchReady) Ink.red else Ink.faded,
+            76.dp, 18.sp, Modifier.align(Alignment.BottomStart), if (game.melonComes) Ink.dark else Ink.cream, label = "Punch",
         ) { if (it) game.punch() }
         val (text, colour) = when (game.item) {
             Item.NONE -> "🎁" to Ink.faded
             Item.MELON -> "🍉${game.itemUses}" to Ink.green
             Item.GREASE -> "🛢${game.itemUses}" to Ink.blue
         }
-        RoundButton(text, colour, 74.dp, 22.sp, Modifier.align(Alignment.TopEnd).offset(x = (-10).dp), label = "Use item") { if (it) game.useItem() }
+        RoundButton(
+            if (game.holdsMelon) "THROW" else text, if (game.holdsMelon) Ink.green else colour, 74.dp, if (game.holdsMelon) 17.sp else 22.sp,
+            Modifier.align(Alignment.TopEnd).offset(x = (-10).dp), label = "Use item",
+        ) { if (it) game.useItem() }
         RoundButton("BOOST", Ink.yellow, 96.dp, 23.sp, Modifier.align(Alignment.BottomEnd), meter = { game.meter }) { game.boost = it }
     }
 }

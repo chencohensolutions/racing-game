@@ -20,6 +20,10 @@ internal fun approach(value: Float, target: Float, maxChange: Float): Float =
 class GameRandom(seed: Int) {
     private var state = if (seed == 0) 0x2545F491 else seed
 
+    internal fun sync(s: StateStream) {
+        state = s.int(state)
+    }
+
     fun nextBits(): Int {
         state = state xor (state shl 13)
         state = state xor (state ushr 17)

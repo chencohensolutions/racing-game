@@ -15,7 +15,7 @@ class Race(
     kartCount: Int = 8,
     val laps: Int = 3,
     seed: Int = 1,
-    private val playerIds: Set<Int> = setOf(0),
+    playerIds: Set<Int> = setOf(0),
 ) {
     val karts: List<Kart> = List(kartCount) { Kart(it) }
     val inputs: List<KartInput> = List(kartCount) { KartInput() }
@@ -30,6 +30,9 @@ class Race(
     /** Seconds until GO. */
     var countdown = COUNTDOWN_SECONDS; private set
 
+    /** Karts with a person behind the wheel. The computer drives the others, and takes over when somebody leaves. */
+    private val players = BooleanArray(kartCount) { it in playerIds }
+
     private val drivers = List(kartCount) { ComputerDriver(karts[it], seed * 31 + it * 977 + 1) }
     private val contact = Contact()
     private val order = karts.toTypedArray()
@@ -42,7 +45,7 @@ class Race(
             val slot = kartCount - 1 - kart.id
             val side = if (slot % 2 == 0) 1f else -1f
             KartPhysics.place(kart, track, -4f - slot * 3.2f, side * track.halfWidth * 0.38f)
-            if (kart.id !in playerIds) kart.topSpeed = KartRules.TOP_SPEED * (0.92f + random.next() * 0.06f)
+            if (!players[kart.id]) kart.topSpeed = KartRules.TOP_SPEED * (0.9f + random.next() * 0.09f)
         }
         updatePlaces()
     }
@@ -73,8 +76,8 @@ class Race(
         for (k in karts.indices) {
             val kart = karts[k]
             val input = inputs[k]
-            if (k !in playerIds || kart.finished) drivers[k].drive(this, input, dt)
-            if (k !in playerIds) kart.catchUp = 1f + ((order[0].travelled - kart.travelled) / 1200f).coerceIn(0f, 0.05f)
+            if (!players[k] || kart.finished) drivers[k].drive(this, input, dt)
+            if (!players[k]) kart.catchUp = 1f + ((order[0].travelled - kart.travelled) / 1600f).coerceIn(0f, 0.04f)
             if (input.honk && !kart.isOut) honk(kart)
             val lapBefore = lapOf(kart)
             val bonus = 1f + 0.12f * (kart.place - 1)
@@ -88,7 +91,7 @@ class Race(
         weapons.step(dt)
         knockOutShovedKarts()
         updatePlaces()
-        if (phase == Phase.RACING && playerIds.isNotEmpty() && playersFinished()) phase = Phase.FINISHED
+        if (phase == Phase.RACING && players.any { it } && playersFinished()) phase = Phase.FINISHED
         if (phase == Phase.RACING && allFinished()) phase = Phase.FINISHED
     }
 
@@ -97,8 +100,31 @@ class Race(
         return false
     }
 
+    fun isPlayer(kart: Int): Boolean = players[kart]
+
+    /** Hands a kart to a person, or back to the computer. */
+    internal fun setPlayer(kart: Int, isPlayer: Boolean) {
+        players[kart] = isPlayer
+        karts[kart].catchUp = 1f
+    }
+
+    /** Writes or reads everything that changes during a race. */
+    internal fun sync(s: StateStream) {
+        phase = Phase.entries[s.byte(phase.ordinal)]
+        time = s.float(time)
+        countdown = s.float(countdown)
+        for (i in karts.indices) {
+            players[i] = s.flag(players[i])
+            karts[i].sync(s)
+            inputs[i].sync(s)
+            drivers[i].sync(s)
+        }
+        weapons.sync(s)
+        for (i in order.indices) order[i] = karts[s.byte(order[i].id)]
+    }
+
     private fun playersFinished(): Boolean {
-        for (id in playerIds) if (!karts[id].finished) return false
+        for (id in players.indices) if (players[id] && !karts[id].finished) return false
         return true
     }
 

@@ -14,6 +14,13 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
     private var shoveFor = 0f
     private var shoveSide = 0f
 
+    fun sync(s: StateStream) {
+        random.sync(s)
+        boostFor = s.float(boostFor)
+        shoveFor = s.float(shoveFor)
+        shoveSide = s.float(shoveSide)
+    }
+
     fun drive(race: Race, input: KartInput, dt: Float) {
         val track = race.track
         val i = kart.sample
@@ -21,9 +28,9 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
         val goal = track.wrap(i + (ahead / track.step).toInt())
         // Cut towards the inside of the coming turn.
         val inside = (track.curvature(goal) * 60f).coerceIn(-1f, 1f) * track.halfWidth * 0.45f
-        val offset = (lane * track.halfWidth * 0.5f + inside).coerceIn(-track.halfWidth * 0.65f, track.halfWidth * 0.65f)
+        val offset = (lane * track.halfWidth * 0.62f + inside).coerceIn(-track.halfWidth * 0.65f, track.halfWidth * 0.65f)
         shoveFor = maxOf(0f, shoveFor - dt)
-        if (shoveFor <= 0f && random.next() < (0.3f + 0.7f * temper) * dt) lookForVictim(race)
+        if (shoveFor <= 0f && random.next() < (0.15f + 0.4f * temper) * dt) lookForVictim(race)
         val aim = if (shoveFor > 0f) shoveSide * track.halfWidth * 0.95f else offset
         val gx = track.x[goal] + track.dirZ[goal] * aim
         val gz = track.z[goal] - track.dirX[goal] * aim
@@ -39,8 +46,13 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
 
         val honk = kart.honkWait <= 0f && random.next() < 0.08f * dt && race.someoneNear(kart)
         input.set(steer, boostFor > 0f, honk)
-        input.punch = kart.punchWait <= 0f && random.next() < (0.15f + 0.5f * temper) * dt && race.weapons.punchTarget(kart) != null
-        input.useItem = kart.item != Item.NONE && random.next() < 0.7f * dt && itemIsUseful(race)
+        input.punch = kart.punchWait <= 0f && random.next() < (0.08f + 0.25f * temper) * dt && race.weapons.punchTarget(kart) != null
+        if (kart.punchWait <= 0f && race.weapons.melonComesTo(kart) && random.next() < 0.4f * dt) input.punch = true
+        input.useItem = when {
+            kart.caughtFrom >= 0 -> random.next() < 0.9f * dt
+            kart.item != Item.NONE -> random.next() < 0.7f * dt && itemIsUseful(race)
+            else -> false
+        }
     }
 
     private fun itemIsUseful(race: Race): Boolean {

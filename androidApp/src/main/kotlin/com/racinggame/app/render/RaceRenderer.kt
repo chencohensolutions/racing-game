@@ -154,7 +154,7 @@ class RaceRenderer(
             shownSession = session
             chase.restart()
         }
-        for (i in karts.indices) karts[i].update(session.race.karts[i], session.poses[i], seconds)
+        for (i in karts.indices) if (i < session.race.karts.size) karts[i].update(session.race.karts[i], session.poses[i], seconds) else karts[i].hide()
         puffs.update(session.race.karts, session.poses, seconds)
         juice.fade(seconds)
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
@@ -171,7 +171,7 @@ class RaceRenderer(
                 chase.bump()
                 surfaceView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
-            EventType.BOOST_START, EventType.DRIFT_BURST, EventType.PUNCH, EventType.FIRE, EventType.PICK_UP -> surfaceView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            EventType.BOOST_START, EventType.DRIFT_BURST, EventType.PUNCH, EventType.FIRE, EventType.PICK_UP, EventType.CATCH -> surfaceView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             else -> {}
         }
     }

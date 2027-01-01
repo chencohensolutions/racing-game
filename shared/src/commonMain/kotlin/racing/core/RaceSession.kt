@@ -18,7 +18,7 @@ class KartPose {
  * Runs a race in real time. The view calls [advance] once per drawn frame, at any frame rate,
  * and then draws [poses]. This is the whole boundary between the logic and a phone's view.
  */
-class RaceSession(val race: Race) {
+open class RaceSession(val race: Race) {
     val poses: List<KartPose> = List(race.karts.size) { KartPose() }
 
     private val oldX = FloatArray(poses.size)
@@ -26,8 +26,9 @@ class RaceSession(val race: Race) {
     private val oldZ = FloatArray(poses.size)
     private val oldPitch = FloatArray(poses.size)
     private val oldYaw = FloatArray(poses.size)
-    private var waiting = 0f
-    private val taps = KartInput()
+    protected var waiting = 0f
+    protected val controls = KartInput()
+    private var controlled = -1
 
     init {
         remember()
@@ -36,29 +37,31 @@ class RaceSession(val race: Race) {
 
     /** Controls of the player's own kart. Taps are kept until the next step, so a quick one always counts. */
     fun setPlayerInput(kart: Int, steer: Float, boost: Boolean, honk: Boolean = false, punch: Boolean = false, useItem: Boolean = false) {
-        if (honk) taps.honk = true
-        if (punch) taps.punch = true
-        if (useItem) taps.useItem = true
-        val input = race.inputs[kart]
-        input.set(steer, boost, taps.honk)
-        input.punch = taps.punch
-        input.useItem = taps.useItem
+        controlled = kart
+        controls.set(steer, boost, controls.honk || honk)
+        controls.punch = controls.punch || punch
+        controls.useItem = controls.useItem || useItem
     }
 
-    fun advance(frameSeconds: Float) {
+    open fun advance(frameSeconds: Float) {
         // After a long pause, such as a phone call, carry on instead of racing to catch up.
         waiting += frameSeconds.coerceIn(0f, MAX_FRAME)
         while (waiting >= Race.STEP) {
             remember()
-            race.step()
-            taps.clearTaps()
-            for (input in race.inputs) input.clearTaps()
+            oneStep()
             waiting -= Race.STEP
         }
         blend(waiting / Race.STEP)
     }
 
-    private fun remember() {
+    protected open fun oneStep() {
+        if (controlled >= 0) race.inputs[controlled].copyFrom(controls)
+        race.step()
+        controls.clearTaps()
+        for (input in race.inputs) input.clearTaps()
+    }
+
+    protected fun remember() {
         for (i in oldX.indices) {
             val kart = race.karts[i]
             oldX[i] = kart.x
@@ -69,7 +72,7 @@ class RaceSession(val race: Race) {
         }
     }
 
-    private fun blend(t: Float) {
+    protected fun blend(t: Float) {
         for (i in oldX.indices) {
             val kart = race.karts[i]
             val pose = poses[i]
@@ -84,7 +87,7 @@ class RaceSession(val race: Race) {
 
     private fun pitchOf(kart: Kart) = atan(kart.slope) - kart.tilt
 
-    private companion object {
+    protected companion object {
         const val MAX_FRAME = 0.1f
     }
 }

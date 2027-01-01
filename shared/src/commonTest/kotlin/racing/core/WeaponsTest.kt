@@ -60,17 +60,79 @@ class WeaponsTest {
         assertFalse(race.weapons.melons.any { it.active })
     }
 
+    private fun Race.fireMelon(from: Int) {
+        karts[from].item = Item.MELON
+        karts[from].itemUses = 1
+        inputs[from].useItem = true
+        step()
+        inputs[from].useItem = false
+    }
+
     @Test
-    fun greaseSwirlsTheKartBehindButNotTheOneWhoDroppedIt() {
+    fun aMelonPushesButNeverSpins() {
+        for (left in listOf(-1.5f, 0f, 1.5f)) {
+            val race = race(ahead = 18f, left = left)
+            race.fireMelon(0)
+            val victim = race.karts[1]
+            var steps = 0
+            while (EventType.SPLAT !in race.types() && steps++ < 120) race.step()
+            val speed = victim.speed
+            val offset = track.offsetAt(victim.x, victim.z, victim.sample)
+            repeat(40) { race.step() }
+            assertEquals(0, victim.stats.swirls)
+            assertTrue(victim.speed > speed * 0.85f, "slowed from $speed to ${victim.speed}")
+            val moved = abs(track.offsetAt(victim.x, victim.z, victim.sample) - offset)
+            assertTrue(moved > 1f, "moved only $moved")
+        }
+    }
+
+    @Test
+    fun aPunchInTimeCatchesTheMelonAndItFliesBack() {
+        val race = race(ahead = 30f, left = 0f)
+        val victim = race.karts[1]
+        race.fireMelon(0)
+        var steps = 0
+        while (!race.weapons.melonComesTo(victim) && steps++ < 200) race.step()
+        assertTrue(steps in 5..199, "warned after $steps")
+        // A person needs a moment to react.
+        repeat(15) { race.step() }
+        race.inputs[1].punch = true
+        race.step()
+        race.inputs[1].punch = false
+        repeat(60) { race.step() }
+        assertTrue(EventType.CATCH in race.types())
+        assertFalse(EventType.SPLAT in race.types())
+        assertEquals(0, victim.caughtFrom)
+
+        race.inputs[1].useItem = true
+        race.step()
+        race.inputs[1].useItem = false
+        assertEquals(-1, victim.caughtFrom)
+        repeat(120) { race.step() }
+        val splat = (0 until race.events.size).first { race.events.type(it) == EventType.SPLAT }
+        assertEquals(0, race.events.kart(splat), "The thrower is hit by the own melon")
+    }
+
+    @Test
+    fun greaseTakesTheGripForASecondButNotTheSpeed() {
         val race = race(ahead = 14f, left = 0f)
         race.karts[1].item = Item.GREASE
         race.karts[1].itemUses = 2
         race.inputs[1].useItem = true
         race.step()
         race.inputs[1].useItem = false
-        repeat(45) { race.step() }
-        assertTrue(race.karts[0].stats.swirls == 1)
-        assertEquals(0, race.karts[1].stats.swirls)
+        val victim = race.karts[0]
+        var greasy = 0
+        repeat(120) {
+            val before = victim.speed
+            race.step()
+            if (!victim.sliding) return@repeat
+            greasy++
+            assertTrue(victim.speed > before - 0.2f, "slowed from $before to ${victim.speed}")
+        }
+        assertTrue(greasy in 55..65, "$greasy steps")
+        assertEquals(0, victim.stats.swirls)
+        assertEquals(0, race.karts[1].stats.weaponHits - 1)
     }
 
     @Test

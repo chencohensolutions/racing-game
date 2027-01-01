@@ -11,19 +11,35 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.racinggame.app.ui.RaceScreen
 
 class MainActivity : ComponentActivity() {
-    private val game = RaceGame()
+    private lateinit var game: RaceGame
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        game = RaceGame(this)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         askForFastestDisplayMode()
         setContent { RaceScreen(game) }
     }
 
+    override fun onStart() {
+        super.onStart()
+        game.updates.onShown()
+    }
+
+    override fun onStop() {
+        game.updates.onHidden(idle = game.screen == RaceGame.Screen.HOME)
+        super.onStop()
+    }
+
     override fun onPause() {
         game.pause()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        game.friends.close()
+        super.onDestroy()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

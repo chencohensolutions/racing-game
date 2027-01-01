@@ -59,7 +59,7 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
             EventType.WALL_HIT, EventType.DRIFT_BURST -> repeat(4) { add(pose, 0f, -1f, 0.32f, 3f) }
             EventType.OUT -> repeat(8) { add(pose, 0f, 0f, 0.6f, 9f) }
             EventType.PUNCH_HIT -> repeat(4) { add(pose, 0f, 0f, 0.3f, 7f) }
-            EventType.PICK_UP -> repeat(4) { add(pose, 0f, 1f, 0.25f, 6f) }
+            EventType.PICK_UP, EventType.CATCH -> repeat(4) { add(pose, 0f, 1f, 0.25f, 6f) }
             EventType.SWIRL -> repeat(5) { add(pose, 0f, 0f, 0.35f, 6f) }
             EventType.HONK -> repeat(3) { add(pose, 0f, 2f, 0.28f, 4f) }
             EventType.BOOST_START -> repeat(3) { add(pose, 0f, -2f, 0.38f, 2f) }
@@ -71,7 +71,7 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
         val each = when {
             kart.outStage == OutStage.DRAGGING -> 0.16f
             kart.isOut -> return
-            kart.swirling -> 0.05f
+            kart.swirling || kart.sliding -> 0.05f
             kart.boosting -> 0.05f
             kart.drift != 0 -> 0.07f
             kart.onGrass -> 0.1f

@@ -44,6 +44,9 @@ internal class KartView(private val transforms: TransformManager, private val gr
     private var eyeSize = 1f
     private var eyeOpen = 1f
 
+    /** For a race with fewer karts. */
+    fun hide() = ground.hide(root)
+
     fun update(kart: Kart, pose: KartPose, seconds: Float) {
         clock += seconds
         val speedShare = (abs(kart.speed) / 34f).coerceIn(0f, 1.4f)
@@ -79,7 +82,7 @@ internal class KartView(private val transforms: TransformManager, private val gr
             moveDriverOnFoot(kart)
         } else {
             val nod = sin(clock * 9f) * 0.03f * speedShare
-            val whirl = if (kart.swirling) sin(clock * 17f) * 0.3f else 0f
+            val whirl = if (kart.swirling || kart.sliding) sin(clock * 17f) * 0.3f else 0f
             place(driver, -kart.steer * 0.05f, jiggle * 2f, -kart.steer * 0.35f, nod + nose, kart.steer * 0.2f * speedShare + whirl)
         }
         updateEyes(kart, jiggle, nose, lean, seconds)

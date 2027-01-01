@@ -7,3 +7,7 @@ Fredoka font: SIL Open Font License 1.1
 Rubik font: SIL Open Font License 1.1
 
 The full licence texts follow.
+
+Google Play services Nearby
+Finds and connects phones close by. Copyright Google LLC.
+Used under the Android Software Development Kit License: https://developer.android.com/studio/terms.html

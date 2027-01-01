@@ -17,10 +17,22 @@ class KartInput {
     var punch = false
     var useItem = false
 
+    internal fun copyFrom(other: KartInput) {
+        set(other.steer, other.boost, other.honk)
+        punch = other.punch
+        useItem = other.useItem
+    }
+
     internal fun clearTaps() {
         honk = false
         punch = false
         useItem = false
+    }
+
+    /** Only what is held down. Taps belong to one step. */
+    internal fun sync(s: StateStream) {
+        steer = s.float(steer)
+        boost = s.flag(boost)
     }
 
     fun set(steer: Float, boost: Boolean, honk: Boolean) {
@@ -54,6 +66,9 @@ class Kart(val id: Int) {
 
     /** True after a swirl, until it points along the road again. */
     val straightening: Boolean get() = recovering
+
+    /** True while it slides after driving through grease. */
+    val sliding: Boolean get() = greased > 0f
 
     /** Direction of the road here, for a calm camera while the kart spins. */
     var roadYaw = 0f; internal set
@@ -104,6 +119,9 @@ class Kart(val id: Int) {
     var item = Item.NONE; internal set
     var itemUses = 0; internal set
 
+    /** The kart whose watermelon this one caught and still holds up, or -1. */
+    var caughtFrom = -1; internal set
+
     /** Seconds the boxing glove stays out. Starts at [Weapons.PUNCH_SECONDS]. */
     var punchTime = 0f; internal set
 
@@ -131,6 +149,9 @@ class Kart(val id: Int) {
     internal var driftTime = 0f
     internal var burst = 0f
     internal var slippery = 0f
+
+    /** Seconds of sliding after driving through grease. Below 0 the wheels are clean again, but not ready for more. */
+    internal var greased = -KartRules.GREASE_REST
     internal var honkWait = 0f
     internal var wallWait = 0f
     internal var shoved = 0f
@@ -140,6 +161,65 @@ class Kart(val id: Int) {
     internal var inLoop = false
     internal var airTime = 0f
     internal var topSpeed = KartRules.TOP_SPEED
+
+    internal fun sync(s: StateStream) {
+        x = s.float(x)
+        z = s.float(z)
+        yaw = s.float(yaw)
+        speed = s.float(speed)
+        roadYaw = s.float(roadYaw)
+        steer = s.float(steer)
+        boostMeter = s.float(boostMeter)
+        outProgress = s.float(outProgress)
+        safe = s.float(safe)
+        ground = s.float(ground)
+        height = s.float(height)
+        slope = s.float(slope)
+        tilt = s.float(tilt)
+        finishTime = s.float(finishTime)
+        travelled = s.float(travelled)
+        punchTime = s.float(punchTime)
+        punchWait = s.float(punchWait)
+        vx = s.float(vx)
+        vz = s.float(vz)
+        spin = s.float(spin)
+        swirl = s.float(swirl)
+        calm = s.float(calm)
+        bumpiness = s.float(bumpiness)
+        dragFromX = s.float(dragFromX)
+        dragFromZ = s.float(dragFromZ)
+        dragFromYaw = s.float(dragFromYaw)
+        riseSpeed = s.float(riseSpeed)
+        turnHeld = s.float(turnHeld)
+        driftTime = s.float(driftTime)
+        burst = s.float(burst)
+        slippery = s.float(slippery)
+        greased = s.float(greased)
+        honkWait = s.float(honkWait)
+        wallWait = s.float(wallWait)
+        shoved = s.float(shoved)
+        catchUp = s.float(catchUp)
+        faceTime = s.float(faceTime)
+        airTime = s.float(airTime)
+        topSpeed = s.float(topSpeed)
+        boosting = s.flag(boosting)
+        onGrass = s.flag(onGrass)
+        finished = s.flag(finished)
+        recovering = s.flag(recovering)
+        inLoop = s.flag(inLoop)
+        drift = s.byte(drift)
+        outSide = s.byte(outSide)
+        place = s.byte(place)
+        itemUses = s.byte(itemUses)
+        punchSide = s.byte(punchSide)
+        caughtFrom = s.byte(caughtFrom)
+        shovedBy = s.byte(shovedBy)
+        sample = s.int(sample)
+        outStage = OutStage.entries[s.byte(outStage.ordinal)]
+        face = Face.entries[s.byte(face.ordinal)]
+        item = Item.entries[s.byte(item.ordinal)]
+        stats.sync(s)
+    }
 
     internal fun show(newFace: Face, seconds: Float) {
         face = newFace
@@ -159,6 +239,17 @@ class KartStats {
     var knockouts = 0; internal set
     var driftSeconds = 0f; internal set
     var backwardsSeconds = 0f; internal set
+
+    internal fun sync(s: StateStream) {
+        honks = s.int(honks)
+        wallHits = s.int(wallHits)
+        bumps = s.int(bumps)
+        swirls = s.int(swirls)
+        weaponHits = s.int(weaponHits)
+        knockouts = s.int(knockouts)
+        driftSeconds = s.float(driftSeconds)
+        backwardsSeconds = s.float(backwardsSeconds)
+    }
 }
 
 internal object KartRules {
@@ -171,6 +262,8 @@ internal object KartRules {
     const val GRIP = 9f
     const val DRIFT_GRIP = 3.6f
     const val SLIPPERY_GRIP = 2f
+    const val GREASE_GRIP = 1.5f
+    const val GREASE_REST = 2f
     const val SWIRL_GRIP = 0.9f
 
     /** A turn held this long, this hard, becomes a drift. */
@@ -224,6 +317,7 @@ internal object KartPhysics {
         bounceOnGrass(kart, dt)
         kart.burst = maxOf(0f, kart.burst - dt)
         kart.slippery = maxOf(0f, kart.slippery - dt)
+        kart.greased = maxOf(-KartRules.GREASE_REST, kart.greased - dt)
         kart.swirl = maxOf(0f, kart.swirl - dt)
         kart.calm = maxOf(0f, kart.calm - dt)
         kart.wallWait = maxOf(0f, kart.wallWait - dt)
@@ -272,6 +366,7 @@ internal object KartPhysics {
         val before = sqrt(ahead * ahead + sideways * sideways)
         val grip = when {
             kart.swirling -> KartRules.SWIRL_GRIP
+            kart.greased > 0f -> KartRules.GREASE_GRIP
             kart.slippery > 0f -> KartRules.SLIPPERY_GRIP
             kart.drift != 0 -> KartRules.DRIFT_GRIP
             else -> KartRules.GRIP

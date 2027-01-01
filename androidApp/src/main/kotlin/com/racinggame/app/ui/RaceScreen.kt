@@ -71,19 +71,23 @@ fun RaceScreen(game: RaceGame) {
             key(vulkan) { RaceView(game, stats, if (vulkan) Engine.Backend.VULKAN else Engine.Backend.OPENGL) }
             val results = game.results
             when {
-                results != null -> Results(results, game::restart)
-                game.paused -> PauseMenu(game, if (canUseVulkan) vulkan else null) { vulkan = it }
                 !game.ready -> Title("Warming up the ducks...", 34.sp, Modifier.align(Alignment.Center))
+                game.screen == RaceGame.Screen.HOME -> Home(game)
+                game.screen == RaceGame.Screen.FRIENDS -> FriendsScreen(game)
+                results != null -> Results(game, results)
+                game.paused -> PauseMenu(game, if (canUseVulkan) vulkan else null) { vulkan = it }
                 else -> Hud(game)
             }
             Words(
-                "${stats.text} ${if (vulkan) "Vulkan" else "OpenGL"}", 11.sp,
+                "${stats.text} ${if (vulkan) "Vulkan" else "OpenGL"} ${game.friends.connection}", 11.sp,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
                     .background(Ink.cream.copy(alpha = 0.6f)).padding(horizontal = 6.dp, vertical = 1.dp),
             )
         }
     }
-    BackHandler(enabled = !game.paused && game.results == null) { game.pause() }
+    BackHandler(enabled = game.screen != RaceGame.Screen.HOME) {
+        if (game.screen == RaceGame.Screen.RACE && !game.paused && game.results == null) game.pause() else game.goHome()
+    }
 }
 
 private fun hasVulkan(context: Context): Boolean {
@@ -127,7 +131,7 @@ private fun Hud(game: RaceGame) {
         Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 60.dp), Ink.yellow)
         if (game.showSteeringHint) {
             PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
-                Words("Slide here to steer. Long turns fill BOOST.\nGift boxes hold melons to fire or grease to drop.", 15.sp)
+                Words("Slide here to steer. Long turns fill BOOST.\nGift boxes hold melons to fire or grease to drop.\nPUNCH just before a melon hits you to catch it.", 15.sp)
             }
         }
         DriveButtons(game, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
@@ -166,7 +170,7 @@ private fun ProgressStrip(game: RaceGame, modifier: Modifier) {
             drawLine(Ink.cream, Offset(edge, middle), Offset(size.width - edge, middle), 6.dp.toPx(), StrokeCap.Round)
         }) {
             // The player last, so their face is on top.
-            for (id in game.race.karts.indices.reversed()) {
+            for (id in game.race.karts.indices.sortedBy { it == game.player }) {
                 val racer = Racers.all[id]
                 val size = if (id == game.player) 28.dp else 22.dp
                 Box(
@@ -178,7 +182,7 @@ private fun ProgressStrip(game: RaceGame, modifier: Modifier) {
                         }
                         .size(size)
                         .drawBehind {
-                            drawCircle(if (id == game.player) Ink.cream else Ink.dark)
+                            drawCircle(if (game.race.isPlayer(id)) Ink.cream else Ink.dark)
                             drawCircle(racer.colour, this.size.width / 2 - 2.dp.toPx())
                         },
                     contentAlignment = Alignment.Center,
@@ -196,10 +200,11 @@ private fun PauseMenu(game: RaceGame, vulkan: Boolean?, onVulkan: (Boolean) -> U
             return@Box
         }
         Column(Modifier.width(300.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Title("Paused", 44.sp)
+            Title(if (game.isOnline) "Still racing!" else "Paused", 44.sp)
             ToyButton("Keep racing", Ink.yellow, 24.sp, Modifier.fillMaxWidth(), onClick = game::resume)
-            ToyButton("Start over", Ink.cream, 20.sp, Modifier.fillMaxWidth(), onClick = game::restart)
-            if (vulkan != null) {
+            if (!game.isOnline) ToyButton("Start over", Ink.cream, 20.sp, Modifier.fillMaxWidth(), onClick = game::restart)
+            ToyButton(if (game.isOnline) "Leave the race" else "Home", Ink.cream, 20.sp, Modifier.fillMaxWidth(), onClick = game::goHome)
+            if (vulkan != null && !game.isOnline) {
                 val text = if (vulkan) "Draw with OpenGL" else "Draw with Vulkan"
                 ToyButton(text, Ink.blue, 18.sp, Modifier.fillMaxWidth(), Ink.cream) { onVulkan(!vulkan) }
             }
@@ -209,7 +214,7 @@ private fun PauseMenu(game: RaceGame, vulkan: Boolean?, onVulkan: (Boolean) -> U
 }
 
 @Composable
-private fun Results(results: List<RaceResult>, onAgain: () -> Unit) {
+private fun Results(game: RaceGame, results: List<RaceResult>) {
     Row(
         Modifier.fillMaxSize().background(Ink.dark.copy(alpha = 0.35f)).safeDrawingPadding().padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
@@ -218,7 +223,7 @@ private fun Results(results: List<RaceResult>, onAgain: () -> Unit) {
         PuffyBox(Modifier.width(430.dp), Ink.cream, 28.dp, PaddingValues(18.dp, 12.dp)) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 for ((i, result) in results.withIndex()) {
-                    val you = result.kart == 0
+                    val you = result.kart == game.player
                     Row(
                         Modifier.fillMaxWidth().then(if (you) Modifier.puffy(Ink.yellow, 14.dp, 3.dp) else Modifier).padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -232,9 +237,11 @@ private fun Results(results: List<RaceResult>, onAgain: () -> Unit) {
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            val place = results.indexOfFirst { it.kart == 0 } + 1
+            val place = results.indexOfFirst { it.kart == game.player } + 1
             Title("$place${ordinal(place)}", 64.sp, colour = Ink.yellow)
-            ToyButton("Rematch", Ink.yellow, 28.sp, onClick = onAgain)
+            if (game.isOnline && !game.friends.isHost) Title("The host starts\nthe next race", 20.sp, lines = 2)
+            else ToyButton("Rematch", Ink.yellow, 28.sp, onClick = game::restart)
+            ToyButton(if (game.isOnline) "Leave" else "Home", Ink.cream, 18.sp, onClick = game::goHome)
         }
     }
 }

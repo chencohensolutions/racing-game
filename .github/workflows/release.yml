@@ -1,0 +1,110 @@
+# Publishes the signed APK as a GitHub release, the way push-to-talk-kmp does.
+#
+# Runs on every push to main, or by hand from the Actions tab. The version is the one in androidApp/build.gradle.kts, or
+# the one after the latest release when that is higher, so each push gets its own. The notes are typed by hand, or else
+# the description of the merged pull request.
+#
+# The key comes from the secret RACING_KEYSTORE_BASE64 (the keystore file, base64), never from git. Without it the run
+# stops, because an APK signed with another key can't update the installed game.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Release notes (Markdown)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      # The certificate of the game on the phones.
+      CERTIFICATE: 7b74443054c7ef5a38ffe8694cb7cd1880d2161cffa4b92062c4641fab69f16f
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Version and notes
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IN_NOTES: ${{ inputs.notes }}
+        run: |
+          file=$(sed -n 's/.*getOrElse("\([0-9.]*\)").*/\1/p' androidApp/build.gradle.kts)
+          latest=$(gh release list --limit 100 --json tagName --jq '.[].tagName' | sed -n 's/^v\([0-9]*\.[0-9]*\)$/\1/p' | sort -V | tail -1)
+          next=""
+          [ -z "$latest" ] || next="${latest%.*}.$((${latest#*.} + 1))"
+          version=$(printf '%s\n' "$file" "$next" | grep . | sort -V | tail -1)
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+$' || { echo "::error::Bad version '$version'."; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          body="$IN_NOTES"
+          if [ -z "$body" ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            body=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].body // empty' 2>/dev/null || true)
+          fi
+          # The notes are public, so lines about how the pull request was made stay out.
+          printf '%s\n' "$body" | tr -d '\r' | sed -E \
+            -e '/^<!-- claude-projects-attribution:.*-->$/d' \
+            -e '/^_Requested by .*_$/d' \
+            -e '/^(🤖 |_)?Generated (by|with) \[Claude Code\]/d' \
+            -e '/^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/d' > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || echo "Racing game $version" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Check the key is there
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RACING_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::The secret RACING_KEYSTORE_BASE64 is missing."; exit 1; }
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      - name: Test the shared logic
+        run: ./gradlew :shared:jvmTest
+
+      - name: Build the signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RACING_KEYSTORE_BASE64 }}
+        run: |
+          export RACING_KEYSTORE="$RUNNER_TEMP/racing.keystore"
+          trap 'rm -f "$RACING_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -di > "$RACING_KEYSTORE"
+          ./gradlew :androidApp:assembleRelease -PversionName="${{ steps.v.outputs.version }}"
+
+      - name: Check the signature
+        run: |
+          apk=androidApp/build/outputs/apk/release/androidApp-release.apk
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          grep -q "certificate SHA-256 digest: $CERTIFICATE" "$RUNNER_TEMP/certs.txt" || {
+            echo "::error::Signed with another key than the game on the phones."
+            exit 1
+          }
+          mkdir -p out
+          cp "$apk" "out/racing-game-${{ steps.v.outputs.version }}.apk"
+          cp "$apk" out/racing-game.apk
+          (cd out && sha256sum *.apk > SHA256SUMS)
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.v.outputs.version }}" out/* --target "$GITHUB_SHA" --latest \
+            --title "Racing game ${{ steps.v.outputs.version }}" --notes-file "$RUNNER_TEMP/notes.md"
