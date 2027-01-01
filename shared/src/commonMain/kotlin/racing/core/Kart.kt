@@ -52,6 +52,9 @@ class Kart(val id: Int) {
     /** True while it whirls around after a hit on a corner. */
     val swirling: Boolean get() = swirl > 0f
 
+    /** True after a swirl, until it points along the road again. */
+    val straightening: Boolean get() = recovering
+
     /** Direction of the road here, for a calm camera while the kart spins. */
     var roadYaw = 0f; internal set
 
@@ -67,6 +70,8 @@ class Kart(val id: Int) {
 
     /** How far the current [outStage] is, 0 to 1. */
     var outProgress = 0f; internal set
+    /** 1 when it was shoved off to the left, -1 to the right. */
+    var outSide = 1; internal set
     val isOut: Boolean get() = outStage != OutStage.RACING
 
     /** Seconds in which nobody can touch this kart, just after it came back. */
@@ -195,6 +200,7 @@ internal object KartRules {
 /** Moves one kart by one fixed step. */
 internal object KartPhysics {
     private const val LOOP_SPEED = 8f
+    private const val ROAD_HELP = 1.2f
     private const val BIG_AIR_SECONDS = 0.65f
 
     fun step(kart: Kart, input: KartInput, track: Track, dt: Float, meterBonus: Float, events: RaceEvents) {
@@ -299,6 +305,8 @@ internal object KartPhysics {
         } else {
             val turnRate = if (kart.drift != 0) KartRules.DRIFT_TURN_RATE else KartRules.TURN_RATE
             var wanted = -kart.steer * turnRate * (kart.speed / 8f).coerceIn(0f, 1f)
+            // A light touch along the road, so a late turn does not end in the grass.
+            wanted += wrapAngle(kart.roadYaw - kart.yaw).coerceIn(-0.5f, 0.5f) * ROAD_HELP * (1f - 0.5f * abs(kart.steer))
             if (kart.recovering) {
                 // After a swirl the kart straightens itself, so nobody has to turn around by hand.
                 val away = wrapAngle(kart.roadYaw - kart.yaw)

@@ -21,6 +21,7 @@ import com.google.android.filament.gltfio.Gltfio
 import com.google.android.filament.utils.KTX1Loader
 import com.google.android.filament.utils.Utils
 import com.racinggame.app.RaceGame
+import com.racinggame.app.ScreenArea
 import racing.core.EventType
 import racing.core.PropKind
 import racing.core.RaceSession
@@ -120,7 +121,8 @@ class RaceRenderer(
         val target = swapChain ?: return
         if (!window.isReadyToRender || !renderer.beginFrame(target, now)) return
         renderer.render(view)
-        val area = game.mirror
+        // While loading, draw a tiny mirror too, so its shaders are ready before the race.
+        val area = game.mirror ?: if (game.ready) null else WARM_UP_MIRROR
         if (area != null && area.width > 0 && area.height > 0) {
             mirror.update(game.session.poses[game.player], chase.yaw, area, surfaceView.height)
             renderer.render(mirror.view)
@@ -270,6 +272,7 @@ class RaceRenderer(
 
     private companion object {
         const val PUFFS = 64
+        val WARM_UP_MIRROR = ScreenArea(0, 0, 64, 16)
         const val JUICE = 30
     }
 }

@@ -38,7 +38,7 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
         if (kart.finished) yaw = wrapAngle(yaw + seconds * 0.7f)
         else {
             // Look along the road while the kart whirls around or its driver is out.
-            val calm = kart.swirling || kart.isOut
+            val calm = kart.swirling || kart.straightening || kart.isOut
             yaw = wrapAngle(yaw + wrapAngle((if (calm) kart.roadYaw else pose.yaw) - yaw) * (1f - exp(-(if (calm) 3f else 6f) * seconds)))
         }
         field = ease(field, if (kart.boosting) FIELD_BOOST else FIELD, 4f, seconds)

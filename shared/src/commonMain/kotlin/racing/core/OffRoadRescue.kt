@@ -12,6 +12,7 @@ internal object OffRoadRescue {
         val i = kart.sample
         val side = sign(track.offsetAt(kart.x, kart.z, i))
         enter(kart, OutStage.FLYING)
+        kart.outSide = if (side < 0f) -1 else 1
         kart.riseSpeed = 11f
         kart.vx = kart.vx * 0.45f + track.dirZ[i] * side * 9f
         kart.vz = kart.vz * 0.45f - track.dirX[i] * side * 9f

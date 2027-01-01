@@ -67,7 +67,7 @@ internal class KartView(private val transforms: TransformManager, private val gr
         )
         val roll = rollOf(kart)
         val upsideDown = (1f - cos(roll)) / 2f
-        flip.set(0f, upsideDown * ROOF_HEIGHT, 0f, roll = roll)
+        flip.set(0f, upsideDown * roofHeight(kart) + abs(sin(roll)) * 0.6f, 0f, roll = roll)
 
         // The body leans out of a turn, the driver leans into it, and both jiggle with the engine.
         val rough = if (kart.onGrass && !kart.isOut) 4f else 1f
@@ -92,14 +92,24 @@ internal class KartView(private val transforms: TransformManager, private val gr
         for (wheel in backWheels) place(wheel, 0f, 0f, 0f, backSpin, 0f)
     }
 
+    /** The driver's head holds the kart up, until the driver is out. */
+    private fun roofHeight(kart: Kart): Float {
+        val gone = when (kart.outStage) {
+            OutStage.FLYING -> 0f
+            OutStage.CLIMBING -> smooth(kart.outProgress / 0.4f)
+            else -> 1f
+        }
+        return ON_HEAD + (ON_ROOF - ON_HEAD) * gone
+    }
+
     /** One and a half turns in the air, then upside down until the driver flips the kart back. */
     private fun rollOf(kart: Kart): Float = when (kart.outStage) {
-        OutStage.FLYING -> minOf(1f, kart.outProgress * 1.05f) * 3f * HALF_TURN
+        OutStage.FLYING -> minOf(1f, kart.outProgress * 1.05f) * 3f * HALF_TURN * -kart.outSide
         OutStage.CLIMBING -> HALF_TURN
         OutStage.FLIPPING -> {
             // Rocks it once, then over it goes, a little too far, and back.
             val t = kart.outProgress
-            HALF_TURN * (1f - smooth((t - 0.25f) / 0.6f)) + 0.25f * sin(t * 9f) * (1f - t)
+            HALF_TURN * (1f + smooth((t - 0.25f) / 0.6f)) - 0.25f * sin(t * 9f) * (1f - t)
         }
         else -> 0f
     }
@@ -116,14 +126,14 @@ internal class KartView(private val transforms: TransformManager, private val gr
             }
             OutStage.FLIPPING -> {
                 val heave = sin(minOf(1f, t * 1.4f) * HALF_TURN)
-                matrix.set(BESIDE - heave * 0.5f, STANDING + heave * 0.35f, 0f, yaw = -QUARTER, pitch = heave * 0.5f)
+                matrix.set(BESIDE - heave * 0.1f, STANDING + heave * 0.35f, 0f, yaw = -QUARTER, pitch = heave * 0.5f)
             }
             OutStage.DRAGGING -> {
                 // Walks from the side to the front, then pulls backwards, leaning away from the kart.
-                val walk = smooth(t * 6f)
+                val walk = smooth(t * 4f)
                 val pull = 0.25f + 0.3f * abs(sin(t * 3f * HALF_TURN))
                 matrix.set(
-                    BESIDE * (1f - walk), STANDING + abs(step) * 0.14f, IN_FRONT * walk,
+                    BESIDE * (1f - smooth(walk * 2f - 1f)), STANDING + abs(step) * 0.14f, IN_FRONT * smooth(walk * 2f),
                     yaw = -QUARTER - QUARTER * walk, pitch = -pull * walk, roll = step * 0.16f,
                 )
             }
@@ -179,9 +189,10 @@ internal class KartView(private val transforms: TransformManager, private val gr
         const val BACK_RADIUS = 0.52f
         const val HALF_TURN = PI.toFloat()
         const val QUARTER = HALF_TURN / 2
-        const val ROOF_HEIGHT = 2.3f
+        const val ON_HEAD = 2.65f
+        const val ON_ROOF = 1.5f
         const val STANDING = 0.36f
-        const val BESIDE = 2.1f
+        const val BESIDE = 2.4f
         const val IN_FRONT = 3f
 
         fun smooth(t: Float): Float {
