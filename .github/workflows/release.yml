@@ -1,7 +1,8 @@
 # Publishes the signed APK as a GitHub release, the way push-to-talk-kmp does.
 #
-# Runs when something is merged into the `release` branch, or by hand from the Actions tab. The version is the one in
-# androidApp/build.gradle.kts. The notes are typed by hand, or else the description of the merged pull request.
+# Runs on every push to main, or by hand from the Actions tab. The version is the one in androidApp/build.gradle.kts, or
+# the one after the latest release when that is higher, so each push gets its own. The notes are typed by hand, or else
+# the description of the merged pull request.
 #
 # The key comes from the secret RACING_KEYSTORE_BASE64 (the keystore file, base64), never from git. Without it the run
 # stops, because an APK signed with another key can't update the installed game.
@@ -9,7 +10,7 @@ name: Release
 
 on:
   push:
-    branches: [release]
+    branches: [main]
   workflow_dispatch:
     inputs:
       notes:
@@ -42,12 +43,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           IN_NOTES: ${{ inputs.notes }}
         run: |
-          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' androidApp/build.gradle.kts)
-          echo "$version" | grep -Eq '^[0-9]+(\.[0-9]+)+$' || { echo "::error::Bad version '$version'."; exit 1; }
-          if gh release view "v$version" > /dev/null 2>&1; then
-            echo "::error::Release v$version already exists. Raise versionCode and versionName first."
-            exit 1
-          fi
+          file=$(sed -n 's/.*getOrElse("\([0-9.]*\)").*/\1/p' androidApp/build.gradle.kts)
+          latest=$(gh release list --limit 100 --json tagName --jq '.[].tagName' | sed -n 's/^v\([0-9]*\.[0-9]*\)$/\1/p' | sort -V | tail -1)
+          next=""
+          [ -z "$latest" ] || next="${latest%.*}.$((${latest#*.} + 1))"
+          version=$(printf '%s\n' "$file" "$next" | grep . | sort -V | tail -1)
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+$' || { echo "::error::Bad version '$version'."; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
           body="$IN_NOTES"
           if [ -z "$body" ] && [ "$GITHUB_EVENT_NAME" = push ]; then
@@ -85,7 +86,7 @@ jobs:
           export RACING_KEYSTORE="$RUNNER_TEMP/racing.keystore"
           trap 'rm -f "$RACING_KEYSTORE"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 -di > "$RACING_KEYSTORE"
-          ./gradlew :androidApp:assembleRelease
+          ./gradlew :androidApp:assembleRelease -PversionName="${{ steps.v.outputs.version }}"
 
       - name: Check the signature
         run: |
