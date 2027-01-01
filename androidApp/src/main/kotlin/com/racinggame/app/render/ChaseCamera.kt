@@ -51,9 +51,9 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
         camera.setProjection(field.toDouble(), aspect, 0.8, 1000.0, Camera.Fov.VERTICAL)
         // In a loop the road ahead is above, so look up along it.
         loop = ease(loop, if (track.isLoop(pose.sample)) 1f else 0f, 5f, seconds)
-        val ahead = AHEAD + loop * 3f
+        val ahead = AHEAD + loop
         track.toWorld(pose.x - s * BEHIND + c * wobble, UP + lift + wobble, pose.z - c * BEHIND - s * wobble, pose.sample, eye)
-        track.toWorld(pose.x + s * ahead, LOOK_UP + loop * 1.1f + lift, pose.z + c * ahead, pose.sample, target)
+        track.toWorld(pose.x + s * ahead, LOOK_UP - loop * 0.2f + lift, pose.z + c * ahead, pose.sample, target)
         camera.lookAt(
             eye[12].toDouble(), eye[13].toDouble(), eye[14].toDouble(),
             target[12].toDouble(), target[13].toDouble(), target[14].toDouble(),

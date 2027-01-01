@@ -14,7 +14,7 @@ class TrackLayout(val track: Track, val props: List<Prop>)
 object Tracks {
     private const val ARCH_SCALE = 1.5f
     private const val LOOP_RADIUS = 15f
-    private const val LOOP_SHIFT = 20.5f
+    private const val LOOP_SHIFT = 22.5f
 
     /** How wide the hill model is at scale 1. */
     const val HILL_RADIUS = 1.5f

@@ -141,7 +141,7 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
             corner(3, i, ai, ya)
             corner(6, j, bj, yb2)
             corner(9, j, aj, ya2)
-            quad(colour, below)
+            quad(if (colour === ROAD) roadColour(shape.up[i * 3 + 1]) else colour, below)
         }
     }
 
@@ -152,6 +152,13 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
         corners[at] = shape.x[i] + shape.left[k] * offset + if (upright) 0f else shape.up[k] * y
         corners[at + 1] = shape.y[i] + shape.left[k + 1] * offset + if (upright) y else shape.up[k + 1] * y
         corners[at + 2] = shape.z[i] + shape.left[k + 2] * offset + if (upright) 0f else shape.up[k + 2] * y
+    }
+
+    /** The top of a loop faces away from the sun, so its paint is lighter. Otherwise the road looks black there. */
+    private fun roadColour(up: Float): FloatArray {
+        val turned = (1f - up) / 2
+        if (turned < 0.03f) return ROAD
+        return FloatArray(3) { ROAD[it] + (ROAD_TOP[it] - ROAD[it]) * turned }
     }
 
     /** The offset, cut off before the centre of a tight turn, where the band would fold over itself. */
@@ -239,6 +246,7 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
         private val GRASS = floatArrayOf(0.16f, 0.55f, 0.05f)
         private val GRASS_LIGHT = floatArrayOf(0.19f, 0.6f, 0.06f)
         private val ROAD = floatArrayOf(0.12f, 0.115f, 0.17f)
+        private val ROAD_TOP = floatArrayOf(0.42f, 0.31f, 0.5f)
         private val WHITE = floatArrayOf(0.9f, 0.9f, 0.88f)
         private val DARK = floatArrayOf(0.02f, 0.02f, 0.03f)
         private val RAIL = floatArrayOf(0.02f, 0.3f, 0.85f)

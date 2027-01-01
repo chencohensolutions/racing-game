@@ -11,8 +11,8 @@ android {
         applicationId = "com.racinggame.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.9"
+        versionCode = 10
+        versionName = "0.10"
         // Phones. Add x86_64 with -PwithEmulator to run on an emulator.
         ndk {
             abiFilters += "arm64-v8a"
