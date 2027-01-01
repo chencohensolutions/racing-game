@@ -15,6 +15,7 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
 
     private val boxes = models.roots("gift_box", weapons.boxes.size)
     private val melons = models.roots("melon", weapons.melons.size)
+    private val held = models.roots("melon", kartCount)
     private val puddles = models.roots("puddle", weapons.puddles.size, shadows = false)
     private val gloves = models.roots("glove", kartCount)
     private val arms = models.roots("arm", kartCount, shadows = false)
@@ -48,6 +49,15 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
                 ground.place(puddles[i], matrix.set(puddle.x, Track.ROAD_HEIGHT + 0.01f + i * 0.004f, puddle.z, yaw = i * 1.1f, scaleX = size), puddle.sample)
             }
         }
+        for (i in held.indices) {
+            if (i >= karts.size || karts[i].caughtFrom < 0 || karts[i].isOut) ground.hide(held[i])
+            else {
+                // Held up over the driver's head, ready to throw.
+                val pose = poses[i]
+                val wobble = sin(clock * 11f + i) * 0.08f
+                ground.place(held[i], matrix.set(pose.x, pose.y + HELD_UP + wobble, pose.z, yaw = pose.yaw, roll = wobble), pose.sample)
+            }
+        }
         for (i in gloves.indices) {
             if (i < karts.size && karts[i].punchTime > 0f) drawPunch(i, karts[i], poses[i])
             else {
@@ -72,5 +82,6 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
 
     private companion object {
         const val START = 0.7f
+        const val HELD_UP = 3.3f
     }
 }

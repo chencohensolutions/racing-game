@@ -47,7 +47,12 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
         val honk = kart.honkWait <= 0f && random.next() < 0.08f * dt && race.someoneNear(kart)
         input.set(steer, boostFor > 0f, honk)
         input.punch = kart.punchWait <= 0f && random.next() < (0.08f + 0.25f * temper) * dt && race.weapons.punchTarget(kart) != null
-        input.useItem = kart.item != Item.NONE && random.next() < 0.7f * dt && itemIsUseful(race)
+        if (kart.punchWait <= 0f && race.weapons.melonComesTo(kart) && random.next() < 0.4f * dt) input.punch = true
+        input.useItem = when {
+            kart.caughtFrom >= 0 -> random.next() < 0.9f * dt
+            kart.item != Item.NONE -> random.next() < 0.7f * dt && itemIsUseful(race)
+            else -> false
+        }
     }
 
     private fun itemIsUseful(race: Race): Boolean {

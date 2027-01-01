@@ -119,6 +119,9 @@ class Kart(val id: Int) {
     var item = Item.NONE; internal set
     var itemUses = 0; internal set
 
+    /** The kart whose watermelon this one caught and still holds up, or -1. */
+    var caughtFrom = -1; internal set
+
     /** Seconds the boxing glove stays out. Starts at [Weapons.PUNCH_SECONDS]. */
     var punchTime = 0f; internal set
 
@@ -209,6 +212,7 @@ class Kart(val id: Int) {
         place = s.byte(place)
         itemUses = s.byte(itemUses)
         punchSide = s.byte(punchSide)
+        caughtFrom = s.byte(caughtFrom)
         shovedBy = s.byte(shovedBy)
         sample = s.int(sample)
         outStage = OutStage.entries[s.byte(outStage.ordinal)]

@@ -171,7 +171,7 @@ class RaceRenderer(
                 chase.bump()
                 surfaceView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
-            EventType.BOOST_START, EventType.DRIFT_BURST, EventType.PUNCH, EventType.FIRE, EventType.PICK_UP -> surfaceView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            EventType.BOOST_START, EventType.DRIFT_BURST, EventType.PUNCH, EventType.FIRE, EventType.PICK_UP, EventType.CATCH -> surfaceView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             else -> {}
         }
     }

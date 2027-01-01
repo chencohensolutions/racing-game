@@ -1,5 +1,6 @@
 package racing.core
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sign
@@ -26,11 +27,15 @@ class Melon {
     var age = 0f; internal set
     internal var speed = 0f
     internal var owner = -1
+
+    /** Rolls against the race, back to somebody behind. */
+    internal var backwards = false
     var sample = 0; internal set
 
     internal fun sync(s: StateStream) {
         active = s.flag(active)
         if (!active) return
+        backwards = s.flag(backwards)
         x = s.float(x)
         z = s.float(z)
         yaw = s.float(yaw)
@@ -149,25 +154,32 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
     }
 
     private fun use(kart: Kart) {
+        if (kart.caughtFrom >= 0) {
+            // Back to whoever threw it, also when that kart is behind.
+            fire(kart, backwards = race.karts[kart.caughtFrom].travelled < kart.travelled)
+            kart.caughtFrom = -1
+            return
+        }
         if (kart.itemUses <= 0) return
         when (kart.item) {
-            Item.MELON -> fire(kart)
+            Item.MELON -> fire(kart, backwards = false)
             Item.GREASE -> drop(kart)
             Item.NONE -> return
         }
         if (--kart.itemUses == 0) kart.item = Item.NONE
     }
 
-    private fun fire(kart: Kart) {
+    private fun fire(kart: Kart, backwards: Boolean) {
         val melon = melons[nextMelon]
         nextMelon = (nextMelon + 1) % melons.size
         melon.active = true
         melon.age = 0f
         melon.owner = kart.id
-        melon.yaw = kart.yaw
-        melon.speed = maxOf(kart.speed, 20f) + MELON_SPEED
-        melon.x = kart.x + sin(kart.yaw) * 2.6f
-        melon.z = kart.z + cos(kart.yaw) * 2.6f
+        melon.backwards = backwards
+        melon.yaw = if (backwards) wrapAngle(kart.yaw + PI.toFloat()) else kart.yaw
+        melon.speed = if (backwards) BACK_SPEED else maxOf(kart.speed, 20f) + MELON_SPEED
+        melon.x = kart.x + sin(melon.yaw) * 2.6f
+        melon.z = kart.z + cos(melon.yaw) * 2.6f
         melon.sample = kart.sample
         race.events.add(EventType.FIRE, kart.id)
     }
@@ -211,13 +223,23 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         melon.z += cos(melon.yaw) * melon.speed * dt
         for (kart in race.karts) {
             if (!canBeHit(kart) || (kart.id == melon.owner && melon.age < 1f)) continue
-            if (distanceSquared(kart, melon.x, melon.z) > MELON_REACH * MELON_REACH) continue
+            val catching = kart.punchWait > PUNCH_COOLDOWN - CATCH_SECONDS && kart.caughtFrom < 0 && kart.id != melon.owner
+            val reach = if (catching) CATCH_REACH else MELON_REACH
+            if (distanceSquared(kart, melon.x, melon.z) > reach * reach) continue
             melon.active = false
-            kart.vx = kart.vx * 0.55f + sin(melon.yaw) * 6f
-            kart.vz = kart.vz * 0.55f + cos(melon.yaw) * 6f
-            kart.riseSpeed = 8f
-            kart.spin = if (besideNose(kart, melon.x, melon.z) > 0f) 10f else -10f
-            Collision.startSwirl(kart)
+            val side = if (besideNose(kart, melon.x, melon.z) > 0f) 1f else -1f
+            if (catching) {
+                kart.caughtFrom = melon.owner
+                kart.punchSide = side.toInt()
+                kart.show(Face.SMUG, 1.5f)
+                race.events.add(EventType.CATCH, kart.id)
+                return
+            }
+            // A push to the other side and a small hop. It never spins the kart.
+            kart.vx = kart.vx * MELON_KEEPS - cos(kart.yaw) * side * MELON_PUSH
+            kart.vz = kart.vz * MELON_KEEPS + sin(kart.yaw) * side * MELON_PUSH
+            if (kart.height <= 0.1f) kart.riseSpeed = 3f
+            kart.show(Face.SHOCKED, 0.8f)
             markShoved(kart, race.karts[melon.owner])
             if (kart.id != melon.owner) race.karts[melon.owner].stats.weaponHits++
             race.events.add(EventType.SPLAT, kart.id)
@@ -225,10 +247,23 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         }
     }
 
+    /** True while a watermelon rolls towards [kart] and is almost there, so a punch now can catch it. */
+    fun melonComesTo(kart: Kart): Boolean {
+        if (kart.caughtFrom >= 0 || !canBeHit(kart)) return false
+        return melons.any { melon ->
+            if (!melon.active || melon.owner == kart.id) return@any false
+            val dx = kart.x - melon.x
+            val dz = kart.z - melon.z
+            val ahead = dx * sin(melon.yaw) + dz * cos(melon.yaw)
+            val beside = abs(dx * cos(melon.yaw) - dz * sin(melon.yaw))
+            ahead > 0f && beside < 3f && ahead < WARN_SECONDS * (melon.speed - kart.speed * cos(melon.yaw - kart.yaw))
+        }
+    }
+
     /** Follows the bends of the road, and leans towards a kart close in front. */
     private fun melonAim(melon: Melon): Float {
         val track = race.track
-        val ahead = track.wrap(melon.sample + 5)
+        val ahead = track.wrap(melon.sample + if (melon.backwards) -5 else 5)
         val offset = track.offsetAt(melon.x, melon.z, melon.sample).coerceIn(-track.halfWidth * 0.9f, track.halfWidth * 0.9f)
         var goalX = track.x[ahead] + track.dirZ[ahead] * offset
         var goalZ = track.z[ahead] - track.dirX[ahead] * offset
@@ -291,6 +326,14 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         private const val MELON_SPEED = 26f
         private const val MELON_SECONDS = 3f
         private const val MELON_REACH = 2f
+        private const val MELON_KEEPS = 0.94f
+        private const val MELON_PUSH = 8f
+        private const val CATCH_REACH = 4f
+        private const val WARN_SECONDS = 0.85f
+
+        /** A punch catches a watermelon that arrives this soon after it. */
+        private const val CATCH_SECONDS = 0.9f
+        private const val BACK_SPEED = 20f
         private const val MELON_SIGHT = 22f
         private const val PUDDLE_REACH = 2.3f
         private val BOX_OFFSETS = floatArrayOf(-0.66f, -0.22f, 0.22f, 0.66f).toList()
