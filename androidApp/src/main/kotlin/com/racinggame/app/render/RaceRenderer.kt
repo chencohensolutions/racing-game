@@ -51,7 +51,8 @@ class RaceRenderer(
         Gltfio.init()
         Utils.init()
         engine = Engine.Builder().backend(backend).build()
-        // Automatic instancing stays off: with it, models were drawn at each other's places.
+        // Lets Filament draw equal models, such as trees, in one call.
+        engine.setAutomaticInstancingEnabled(true)
     }
 
     private val renderer = engine.createRenderer()
@@ -81,7 +82,6 @@ class RaceRenderer(
         placeScenery()
         val kartModels = game.race.karts.map { models.load("kart_${it.id}") }
         val smoke = models.loadMany("puff", PUFFS, shadows = false)
-        // Transforms move in memory while models load, so look them up only now.
         karts = kartModels.mapIndexed { i, model -> KartView(engine.transformManager, model, i) }
         puffs = Puffs(engine.transformManager, smoke)
 

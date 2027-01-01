@@ -12,9 +12,9 @@ import kotlin.math.sin
 
 /** One kart on the screen, with all the silly movement that the race logic does not care about. */
 internal class KartView(private val transforms: TransformManager, model: FilamentAsset, private val number: Int) {
-    private class Part(transforms: TransformManager, entity: Int) {
-        val instance = transforms.getInstance(entity)
-        private val rest = transforms.getTransform(instance, null)
+    // Keep entities, never instances: Filament moves instances around in memory, and an old one points at another object.
+    private class Part(transforms: TransformManager, val entity: Int) {
+        private val rest = transforms.getTransform(transforms.getInstance(entity), null)
         val x = rest[12]
         val y = rest[13]
         val z = rest[14]
@@ -22,7 +22,7 @@ internal class KartView(private val transforms: TransformManager, model: Filamen
 
     private fun part(model: FilamentAsset, name: String) = Part(transforms, model.getFirstEntityByName(name))
 
-    private val root = transforms.getInstance(model.root)
+    private val root = model.root
     private val body = part(model, "body")
     private val driver = part(model, "driver")
     private val eyes = part(model, "eyes")
@@ -52,7 +52,7 @@ internal class KartView(private val transforms: TransformManager, model: Filamen
         landing = ease(landing, 0f, 7f, seconds)
         val squash = landing * 0.3f * sin(landing * PI.toFloat())
         transforms.setTransform(
-            root,
+            transforms.getInstance(root),
             matrix.set(
                 pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw,
                 scaleX = 1f + squash - stretch * 0.4f,
@@ -88,7 +88,7 @@ internal class KartView(private val transforms: TransformManager, model: Filamen
         eyeOpen = ease(eyeOpen, wantedOpen, 30f, seconds)
         val dizzy = kart.face == Face.DIZZY
         transforms.setTransform(
-            eyes.instance,
+            transforms.getInstance(eyes.entity),
             matrix.set(
                 eyes.x, eyes.y + jiggle + abs(nose), eyes.z,
                 yaw = -kart.steer * 0.12f,
@@ -100,7 +100,7 @@ internal class KartView(private val transforms: TransformManager, model: Filamen
     }
 
     private fun place(part: Part, dx: Float, dy: Float, yaw: Float, pitch: Float, roll: Float) {
-        transforms.setTransform(part.instance, matrix.set(part.x + dx, part.y + dy, part.z, yaw, pitch, roll))
+        transforms.setTransform(transforms.getInstance(part.entity), matrix.set(part.x + dx, part.y + dy, part.z, yaw, pitch, roll))
     }
 
     private fun turn(angle: Float, by: Float): Float = (angle + by) % (2f * PI.toFloat())

@@ -11,13 +11,13 @@ import kotlin.math.sin
 
 /** Fat cartoon smoke: solid white balls that pop up, grow and shrink away. Cheaper than see-through smoke. */
 internal class Puffs(private val transforms: TransformManager, copies: List<FilamentInstance>) {
-    private class Puff(val instance: Int) {
+    private class Puff(val entity: Int) {
         var x = 0f; var y = 0f; var z = 0f
         var speedX = 0f; var speedY = 0f; var speedZ = 0f
         var age = 1f; var life = 1f; var size = 1f
     }
 
-    private val puffs = copies.map { Puff(transforms.getInstance(it.root)) }
+    private val puffs = copies.map { Puff(it.root) }
     private val random = GameRandom(99)
     private val matrix = Transform()
     private val waiting = FloatArray(8)
@@ -42,7 +42,7 @@ internal class Puffs(private val transforms: TransformManager, copies: List<Fila
             val t = puff.age / puff.life
             // Pops up quickly, then shrinks.
             val size = puff.size * if (t < 0.3f) 0.4f + t * 2f else (1f - t) / 0.7f
-            transforms.setTransform(puff.instance, matrix.set(puff.x, puff.y, puff.z, scaleX = size.coerceAtLeast(0.02f)))
+            transforms.setTransform(transforms.getInstance(puff.entity), matrix.set(puff.x, puff.y, puff.z, scaleX = size.coerceAtLeast(0.02f)))
         }
     }
 
@@ -87,6 +87,6 @@ internal class Puffs(private val transforms: TransformManager, copies: List<Fila
 
     private fun hide(puff: Puff) {
         puff.age = puff.life
-        transforms.setTransform(puff.instance, matrix.set(0f, -500f, 0f, scaleX = 0.02f))
+        transforms.setTransform(transforms.getInstance(puff.entity), matrix.set(0f, -500f, 0f, scaleX = 0.02f))
     }
 }
