@@ -1,12 +1,12 @@
 package racing.puppet
 
 import racing.core.EventType
-import racing.core.Kart
+import racing.core.KartPose
 import racing.core.OffRoadRescue
-import racing.core.OutStage
 import racing.core.Race
 import racing.core.RaceSession
 import racing.core.Tracks
+import racing.core.Tumble
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -49,7 +49,13 @@ class PuppetPreview {
                 // Shoved off the road after two seconds, and the whole way back.
                 "out" -> {
                     session.setPlayerInput(0, steer = 0f, boost = false)
-                    if (abs(racing - 2f) < 0.5f / rate) OffRoadRescue.start(session.race.karts[0], session.race.track)
+                    if (abs(racing - 2f) < 0.5f / rate) {
+                        val kart = session.race.karts[0]
+                        kart.vx += cos(kart.yaw) * 9f
+                        kart.vz -= sin(kart.yaw) * 9f
+                        kart.shovedBy = 1
+                        if (Tumble.trip(kart)) OffRoadRescue.start(kart)
+                    }
                 }
                 else -> session.setPlayerInput(0, steer = 0f, boost = false)
             }
@@ -60,11 +66,12 @@ class PuppetPreview {
             for (k in 0 until count) {
                 val kart = session.race.karts[k]
                 val pose = session.poses[k]
-                val roll = rollOf(kart)
-                val upsideDown = (1f - cos(roll)) / 2f
-                flip.clear().move(0f, upsideDown * 2f + abs(sin(roll)) * 0.6f, 0f).turnZ(roll)
+                // As the view does it: a kart that tumbles turns around the middle of its weight.
+                val roll = if (kart.isOut) pose.roll else 0f
+                val up = if (kart.isOut) pose.middle - pose.y - KartPose.WEIGHT_UP * cos(roll) else 0f
+                flip.clear().move(KartPose.WEIGHT_UP * sin(roll), up, 0f).turnZ(roll)
                 puppets[k].update(session.race, kart, pose, if (kart.isOut) flip.m else null, 1f / rate)
-                root.clear().move(pose.x, pose.y, pose.z).turnY(pose.yaw - kart.drift * 0.3f).turnX(pose.pitch).turnZ(pose.roll)
+                root.clear().move(pose.x, pose.y, pose.z).turnY(pose.yaw - kart.drift * 0.3f).turnX(pose.pitch).turnZ(if (kart.isOut) 0f else pose.roll)
                 for (value in root.m) buffer.putFloat(value)
                 for (value in puppets[k].matrices) buffer.putFloat(value)
             }
@@ -72,11 +79,4 @@ class PuppetPreview {
         File(out).writeBytes(buffer.array())
     }
 
-    /** As the view does it today. */
-    private fun rollOf(kart: Kart): Float = when (kart.outStage) {
-        OutStage.FLYING -> minOf(1f, kart.outProgress * 1.05f) * 3f * PI * -kart.outSide
-        OutStage.CLIMBING -> PI
-        OutStage.FLIPPING -> PI * (1f + smooth((kart.outProgress - 0.25f) / 0.6f))
-        else -> 0f
-    }
 }

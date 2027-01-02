@@ -185,8 +185,10 @@ class Race(
 
     private fun knockOutShovedKarts() {
         for (kart in karts) {
-            if (!KartPhysics.isOverTheEdge(kart, track)) continue
-            OffRoadRescue.start(kart, track)
+            if (KartPhysics.isOverTheEdge(kart, track) && Tumble.trip(kart)) OffRoadRescue.start(kart)
+            // Only a kart that really falls over is out.
+            if (kart.outStage != OutStage.FLYING || kart.tipped || abs(kart.roll) < TIPPED) continue
+            kart.tipped = true
             val attacker = karts[kart.shovedBy]
             attacker.stats.knockouts++
             attacker.boostMeter = minOf(1f, attacker.boostMeter + KartRules.KNOCKOUT_METER)
@@ -229,5 +231,6 @@ class Race(
     companion object {
         const val STEP = 1f / 60f
         const val COUNTDOWN_SECONDS = 3f
+        private const val TIPPED = 1.2f
     }
 }

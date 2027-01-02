@@ -5,15 +5,12 @@ import com.google.android.filament.gltfio.FilamentAsset
 import racing.core.EventType
 import racing.core.Kart
 import racing.core.KartPose
-import racing.core.OutStage
 import racing.core.Race
 import racing.puppet.KartPuppet
 import racing.puppet.KartRig
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -42,10 +39,11 @@ internal class KartView(engine: Engine, private val ground: Ground, model: Filam
 
     fun update(race: Race, kart: Kart, pose: KartPose, seconds: Float) {
         driftYaw = ease(driftYaw, -kart.drift * 0.32f, 8f, seconds)
-        ground.place(root, matrix.set(pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw, pitch = pose.pitch, roll = pose.roll), pose.sample)
-        val roll = rollOf(kart)
-        val upsideDown = (1f - cos(roll)) / 2f
-        flip.set(0f, upsideDown * roofHeight(kart) + abs(sin(roll)) * 0.6f, 0f, roll = roll)
+        ground.place(root, matrix.set(pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw, pitch = pose.pitch, roll = if (kart.isOut) 0f else pose.roll), pose.sample)
+        // A kart that tumbles turns around the middle of its weight.
+        val roll = if (kart.isOut) pose.roll else 0f
+        val up = if (kart.isOut) pose.middle - pose.y - KartPose.WEIGHT_UP * cos(roll) else 0f
+        flip.set(KartPose.WEIGHT_UP * sin(roll), up, 0f, roll = roll)
 
         // Everything that rolls over goes with the flip. A driver who has climbed out stays on the ground.
         puppet.update(race, kart, pose, if (kart.isOut) flip.values else null, seconds)
@@ -53,39 +51,6 @@ internal class KartView(engine: Engine, private val ground: Ground, model: Filam
         bones.put(puppet.matrices)
         bones.flip()
         renderables.setBonesAsMatrices(renderables.getInstance(skin), bones, puppet.boneCount, 0)
-    }
-
-    /** The driver's head holds the kart up, until the driver is out. */
-    private fun roofHeight(kart: Kart): Float {
-        val gone = when (kart.outStage) {
-            OutStage.FLYING -> 0f
-            OutStage.CLIMBING -> smooth(kart.outProgress / 0.4f)
-            else -> 1f
-        }
-        return ON_HEAD + (ON_ROOF - ON_HEAD) * gone
-    }
-
-    /** One and a half turns in the air, then upside down until the driver flips the kart back. */
-    private fun rollOf(kart: Kart): Float = when (kart.outStage) {
-        OutStage.FLYING -> minOf(1f, kart.outProgress * 1.05f) * 3f * HALF_TURN * -kart.outSide
-        OutStage.CLIMBING -> HALF_TURN
-        OutStage.FLIPPING -> {
-            // Rocks it once, then over it goes, a little too far, and back.
-            val t = kart.outProgress
-            HALF_TURN * (1f + smooth((t - 0.25f) / 0.6f)) - 0.25f * sin(t * 9f) * (1f - t)
-        }
-        else -> 0f
-    }
-
-    private companion object {
-        const val HALF_TURN = PI.toFloat()
-        const val ON_HEAD = 2.65f
-        const val ON_ROOF = 1.3f
-
-        fun smooth(t: Float): Float {
-            val x = t.coerceIn(0f, 1f)
-            return x * x * (3f - 2f * x)
-        }
     }
 }
 

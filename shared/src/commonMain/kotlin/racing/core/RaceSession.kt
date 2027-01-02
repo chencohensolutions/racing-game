@@ -1,5 +1,7 @@
 package racing.core
 
+import kotlin.math.abs
+
 /** Where to draw a kart on the flat plan, blended between two race steps. [Track.toWorld] gives the real place. */
 class KartPose {
     var x = 0f; internal set
@@ -11,9 +13,17 @@ class KartPose {
     var pitch = 0f; internal set
     var roll = 0f; internal set
 
+    /** Only while the kart is out: height of the middle of its weight, which it tumbles around. See [WEIGHT_UP]. */
+    var middle = 0f; internal set
+
     /** How far each wheel is pushed up into the body: front left, front right, back left, back right. */
     val wheels = FloatArray(Chassis.WHEELS)
     var sample = 0; internal set
+
+    companion object {
+        /** How far the middle of the weight is above the bottom of the wheels. */
+        const val WEIGHT_UP = Tumble.MIDDLE
+    }
 }
 
 /**
@@ -29,6 +39,7 @@ open class RaceSession(val race: Race) {
     private val oldPitch = FloatArray(poses.size)
     private val oldYaw = FloatArray(poses.size)
     private val oldRoll = FloatArray(poses.size)
+    private val oldMiddle = FloatArray(poses.size)
     private val oldWheels = FloatArray(poses.size * Chassis.WHEELS)
     protected var waiting = 0f
     protected val controls = KartInput()
@@ -74,6 +85,7 @@ open class RaceSession(val race: Race) {
             oldYaw[i] = kart.yaw
             oldPitch[i] = -kart.nose
             oldRoll[i] = kart.roll
+            oldMiddle[i] = middleOf(kart)
             for (w in kart.wheelUp.indices) oldWheels[i * Chassis.WHEELS + w] = kart.wheelUp[w]
         }
     }
@@ -87,7 +99,10 @@ open class RaceSession(val race: Race) {
             pose.z = oldZ[i] + (kart.z - oldZ[i]) * t
             pose.yaw = wrapAngle(oldYaw[i] + wrapAngle(kart.yaw - oldYaw[i]) * t)
             pose.pitch = oldPitch[i] + (-kart.nose - oldPitch[i]) * t
-            pose.roll = oldRoll[i] + (kart.roll - oldRoll[i]) * t
+            // After whole turns in the air, the angle starts at 0 again.
+            val turned = kart.roll - oldRoll[i]
+            pose.roll = kart.roll - (if (abs(turned) > PI_F) wrapAngle(turned) else turned) * (1f - t)
+            pose.middle = oldMiddle[i] + (middleOf(kart) - oldMiddle[i]) * t
             for (w in pose.wheels.indices) {
                 val old = oldWheels[i * Chassis.WHEELS + w]
                 pose.wheels[w] = old + (kart.wheelUp[w] - old) * t
@@ -95,6 +110,8 @@ open class RaceSession(val race: Race) {
             pose.sample = kart.sample
         }
     }
+
+    private fun middleOf(kart: Kart) = if (kart.isOut) kart.middle else kart.body + Tumble.MIDDLE
 
     protected companion object {
         const val MAX_FRAME = 0.1f

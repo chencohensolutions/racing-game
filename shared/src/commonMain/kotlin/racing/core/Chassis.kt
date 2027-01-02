@@ -35,7 +35,7 @@ internal object Chassis {
     private const val ROLL_INERTIA = 0.62f
 
     /** Height of the middle of the weight: the nose rises when the kart speeds up, and it leans out of a bend. */
-    private const val WEIGHT_HEIGHT = 0.3f
+    private const val WEIGHT_HEIGHT = 0.4f
 
     /** A loop presses karts to the road. */
     private const val LOOP_PRESS = 14f
@@ -169,7 +169,10 @@ internal object Chassis {
             if (edge > KERB_STONE) return -kart.floor
             if (edge > 0f) return CityGround.KERB_Y - kart.floor
             val along = (x - kart.x) * track.dirX[i] + (z - kart.z) * track.dirZ[i]
-            return Track.ROAD_HEIGHT + asphalt(x, z) + track.rampAt(x, z, i) - kart.floor - kart.slope * along
+            val level = kart.floor + kart.slope * along
+            // The side of a ramp is a wall, and wheels don't climb walls.
+            val ramp = track.rampAt(x, z, i).let { if (it - level > TownDriving.STEP_UP + maxOf(0f, kart.body)) 0f else it }
+            return Track.ROAD_HEIGHT + asphalt(x, z) + ramp - level
         }
         val side = abs(track.offsetAt(x, z, i))
         val surface = when {
@@ -197,11 +200,11 @@ internal object Chassis {
     }
 
     /** Almost flat. */
-    private fun asphalt(x: Float, z: Float) = 0.006f * (sin(x * 1.9f + z * 0.7f) + sin(z * 2.3f - x * 1.1f))
+    private fun asphalt(x: Float, z: Float) = 0.009f * (sin(x * 1.9f + z * 0.7f) + sin(z * 2.3f - x * 1.1f))
 
     /** Long waves that throw a fast kart into the air, with small bumps on them. */
     private fun grass(kart: Kart, x: Float, z: Float, isLeft: Boolean): Float {
         if (isLeft) kart.grassLeft += 0.5f else kart.grassRight += 0.5f
-        return 0.17f * (1f + sin(x * 0.75f + z * 0.5f)) + 0.03f * (1f + sin(x * 2.7f - z * 2.1f))
+        return 0.2f * (1f + sin(x * 0.75f + z * 0.5f)) + 0.03f * (1f + sin(x * 2.7f - z * 2.1f))
     }
 }
