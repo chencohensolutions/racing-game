@@ -21,6 +21,8 @@ class Race(
     val inputs: List<KartInput> = List(kartCount) { KartInput() }
     val events = RaceEvents()
     val weapons = Weapons(this, seed)
+    val gifts = Gifts(this, seed)
+    private val fights = Fights(this, seed)
 
     var phase = Phase.COUNTDOWN; private set
 
@@ -77,6 +79,8 @@ class Race(
             val kart = karts[k]
             val input = inputs[k]
             if (!players[k] || kart.finished) drivers[k].drive(this, input, dt)
+            gifts.control(kart, input, drivers[k], byComputer = !players[k] || kart.finished, dt)
+            fights.control(kart, input, byComputer = !players[k] || kart.finished, dt)
             if (!players[k]) kart.catchUp = 1f + ((order[0].travelled - kart.travelled) / 1600f).coerceIn(0f, 0.04f)
             if (input.honk && !kart.isOut) honk(kart)
             val lapBefore = lapOf(kart)
@@ -89,7 +93,9 @@ class Race(
             }
         }
         separateKarts()
+        fights.step(dt)
         weapons.step(dt)
+        gifts.step(dt)
         knockOutShovedKarts()
         updatePlaces()
         if (phase == Phase.RACING && players.any { it } && playersFinished()) phase = Phase.FINISHED
@@ -128,6 +134,8 @@ class Race(
             drivers[i].sync(s)
         }
         weapons.sync(s)
+        fights.sync(s)
+        gifts.sync(s)
         for (i in order.indices) order[i] = karts[s.byte(order[i].id)]
     }
 
@@ -150,6 +158,8 @@ class Race(
     private fun honk(kart: Kart) {
         if (kart.honkWait > 0f) return
         kart.honkWait = KartRules.HONK_COOLDOWN
+        // A honk scares a dog off.
+        kart.licked = 0f
         kart.stats.honks++
         events.add(EventType.HONK, kart.id)
         for (other in karts) {

@@ -1,0 +1,22 @@
+// The karts and their drivers. Like toy.mat, but each corner also says how rough and how much of a metal it is, so
+// paint, rubber, chrome and fur can share one mesh. Karts have bones, so this one keeps the skinning shaders.
+material {
+    name : kart,
+    shadingModel : lit,
+    requires : [ color, uv0 ],
+    flipUV : false,
+    parameters : [ { type : float, name : reflectance } ],
+    variantFilter : [ ssr, stereo ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec4 colour = getColor();
+        material.baseColor = vec4(colour.rgb, 1.0);
+        // The fourth number of the colour is the roughness, and the first of the texture place is the metal.
+        material.roughness = colour.a;
+        material.metallic = getUV0().x;
+        material.reflectance = materialParams.reflectance;
+    }
+}

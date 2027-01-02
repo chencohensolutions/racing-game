@@ -1,8 +1,10 @@
 package com.racinggame.app.render
 
 import android.content.res.AssetManager
+import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
+import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Scene
 import com.google.android.filament.gltfio.AssetLoader
@@ -25,9 +27,30 @@ internal class Models(private val engine: Engine, private val scene: Scene, priv
     private val resources = ResourceLoader(engine)
     private val loaded = mutableListOf<FilamentAsset>()
 
-    fun load(name: String, shadows: Boolean = true): FilamentAsset {
+    /** Paint, rubber, chrome and fur in one: every corner of a kart says how rough and how much of a metal it is. */
+    private val kartMaterial: Material = files.readBuffer("materials/kart.filamat").let { Material.Builder().payload(it, it.remaining()).build(engine) }
+    private val kartLook: MaterialInstance = kartMaterial.createInstance("karts").apply { setParameter("reflectance", 0.5f) }
+
+    /** Clear, for gift bubbles and soap bubbles. */
+    private val bubbleMaterial: Material = files.readBuffer("materials/bubble.filamat").let { Material.Builder().payload(it, it.remaining()).build(engine) }
+    private val bubbleLook: MaterialInstance = bubbleMaterial.createInstance("bubbles").apply { setParameter("tint", 0.75f, 0.92f, 1f) }
+
+    fun loadBubbles(name: String, count: Int): List<FilamentInstance> = loadMany(name, count, shadows = false, look = bubbleLook)
+
+    fun load(name: String, shadows: Boolean = true, look: MaterialInstance? = null): FilamentAsset {
         val asset = checkNotNull(loader.createAsset(files.readBuffer("models/$name.glb"))) { "Cannot read $name" }
-        finish(asset, shadows)
+        finish(asset, shadows, look)
+        return asset
+    }
+
+    /**
+     * A kart is one mesh with bones. The bones move parts of it far from where the model has them, such as a driver
+     * who climbs out, so its box for "is it on the screen" is much larger than the kart.
+     */
+    fun loadKart(name: String): FilamentAsset {
+        val asset = load(name, look = kartLook)
+        val renderables = engine.renderableManager
+        for (entity in asset.renderableEntities) renderables.setAxisAlignedBoundingBox(renderables.getInstance(entity), Box(0f, 1.5f, 0f, 4.5f, 4.5f, 4.5f))
         return asset
     }
 
@@ -64,6 +87,10 @@ internal class Models(private val engine: Engine, private val scene: Scene, priv
         loader.destroy()
         materials.destroyMaterials()
         materials.destroy()
+        engine.destroyMaterialInstance(kartLook)
+        engine.destroyMaterial(kartMaterial)
+        engine.destroyMaterialInstance(bubbleLook)
+        engine.destroyMaterial(bubbleMaterial)
     }
 
     companion object {

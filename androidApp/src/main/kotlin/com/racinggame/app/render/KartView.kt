@@ -1,184 +1,62 @@
 package com.racinggame.app.render
 
-import com.google.android.filament.TransformManager
+import com.google.android.filament.Engine
 import com.google.android.filament.gltfio.FilamentAsset
-import racing.core.Face
+import racing.core.EventType
 import racing.core.Kart
 import racing.core.KartPose
-import racing.core.OutStage
-import kotlin.math.PI
-import kotlin.math.abs
+import racing.core.Race
+import racing.puppet.KartPuppet
+import racing.puppet.KartRig
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 
-/** One kart on the screen, with all the silly movement that the race logic does not care about. */
-internal class KartView(private val transforms: TransformManager, private val ground: Ground, model: FilamentAsset, private val number: Int) {
-    // Keep entities, never instances: Filament moves instances around in memory, and an old one points at another object.
-    private class Part(transforms: TransformManager, val entity: Int) {
-        private val rest = transforms.getTransform(transforms.getInstance(entity), null)
-        val x = rest[12]
-        val y = rest[13]
-        val z = rest[14]
-    }
-
-    private fun part(model: FilamentAsset, name: String) = Part(transforms, model.getFirstEntityByName(name))
-
+/**
+ * One kart on the screen. The model is a single mesh with bones, and the shared [KartPuppet] says where every bone
+ * is: springs, tyres, faces, the driver. This class only puts the kart on the road and hands the bones to Filament.
+ */
+internal class KartView(engine: Engine, private val ground: Ground, model: FilamentAsset, rig: String, number: Int) {
+    private val renderables = engine.renderableManager
     private val root = model.root
-    private val body = part(model, "body")
-    private val driver = part(model, "driver")
-    private val eyes = part(model, "eyes")
-    private val frontWheels = listOf(part(model, "wheel_fl"), part(model, "wheel_fr"))
-    private val backWheels = listOf(part(model, "wheel_bl"), part(model, "wheel_br"))
+
+    // Keep entities, never instances: Filament moves instances around in memory, and an old one points at another object.
+    private val skin = model.renderableEntities.first()
+    val puppet = KartPuppet(KartRig(rig), number)
+    private val bones: FloatBuffer = ByteBuffer.allocateDirect(puppet.matrices.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
     private val matrix = Transform()
     private val flip = Transform()
-    private val product = FloatArray(16)
-    private var clock = number * 1.7f
-    private var frontSpin = 0f
-    private var backSpin = 0f
     private var driftYaw = 0f
-    private var stretch = 0f
-    private var wasHigh = false
-    private var landing = 0f
-    private var eyeSize = 1f
-    private var eyeOpen = 1f
 
     /** For a race with fewer karts. */
     fun hide() = ground.hide(root)
 
-    fun update(kart: Kart, pose: KartPose, seconds: Float) {
-        clock += seconds
-        val speedShare = (abs(kart.speed) / 34f).coerceIn(0f, 1.4f)
-        driftYaw = ease(driftYaw, -kart.drift * 0.32f, 8f, seconds)
-        stretch = ease(stretch, if (kart.boosting) 0.14f else 0f, 10f, seconds)
+    fun on(event: EventType) = puppet.on(event)
 
-        // Squash on landing, stretch while boosting.
-        if (wasHigh && kart.height <= 0.02f) landing = 1f
-        wasHigh = kart.height > 0.15f
-        landing = ease(landing, 0f, 7f, seconds)
-        val squash = landing * 0.12f * sin(landing * HALF_TURN)
+    /** [flat] is 1 for a kart that an anvil has pressed as flat as a pancake. */
+    fun update(race: Race, kart: Kart, pose: KartPose, seconds: Float, flat: Float = 0f) {
+        driftYaw = ease(driftYaw, -kart.drift * 0.32f, 8f, seconds)
+        val wide = 1f + 0.3f * flat
         ground.place(
             root,
-            matrix.set(
-                pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw, pitch = pose.pitch, roll = if (kart.isOut) 0f else pose.roll,
-                scaleX = 1f + squash - stretch * 0.4f,
-                scaleY = 1f - squash - stretch * 0.4f,
-                scaleZ = 1f + squash + stretch,
-            ),
+            matrix.set(pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw, pitch = pose.pitch, roll = if (kart.isOut) 0f else pose.roll, scaleX = wide, scaleY = 1f - 0.62f * flat, scaleZ = wide),
             pose.sample,
         )
         // A kart that tumbles turns around the middle of its weight.
         val roll = if (kart.isOut) pose.roll else 0f
-        val upsideDown = (1f - cos(roll)) / 2f
         val up = if (kart.isOut) pose.middle - pose.y - KartPose.WEIGHT_UP * cos(roll) else 0f
         flip.set(KartPose.WEIGHT_UP * sin(roll), up, 0f, roll = roll)
 
-        // The springs move the whole kart. The engine shakes the body a little, and the driver leans into the turn.
-        val jiggle = if (kart.isOut) 0f else sin(clock * 31f) * 0.008f * (1.2f - speedShare * 0.5f)
-        place(body, 0f, jiggle, 0f, 0f, 0f)
-        if (kart.isOut && kart.outStage != OutStage.FLYING) {
-            moveDriverOnFoot(kart)
-        } else {
-            val nod = sin(clock * 9f) * 0.03f * speedShare
-            // In bends the driver stays upright, but tumbles together with the kart.
-            val balance = if (kart.isOut) 0f else pose.roll * 0.8f
-            val whirl = if (kart.swirling || kart.sliding) sin(clock * 17f) * 0.3f else 0f
-            place(driver, -kart.steer * 0.05f, jiggle * 2f, -kart.steer * 0.35f, nod - pose.pitch * 0.6f, kart.steer * 0.2f * speedShare - balance + whirl)
-        }
-        updateEyes(kart, jiggle, seconds)
-
-        // Wheels keep spinning in the air, which looks silly when the kart is on its roof.
-        val rolling = if (kart.isOut) maxOf(0f, 22f * (1f - kart.outProgress) * upsideDown) else kart.speed
-        frontSpin = turn(frontSpin, rolling * seconds / FRONT_RADIUS)
-        backSpin = turn(backSpin, rolling * seconds / BACK_RADIUS * if (kart.boosting) 1.5f else 1f)
-        // Each wheel stays on the ground under it, as far as its spring reaches.
-        for (k in 0..1) place(frontWheels[k], 0f, pose.wheels[k], -kart.steer * 0.5f, frontSpin, 0f)
-        for (k in 0..1) place(backWheels[k], 0f, pose.wheels[k + 2], 0f, backSpin, 0f)
-    }
-
-    /** The driver outside the kart. Places are in the kart's own space: x is its left side, z its front. */
-    private fun moveDriverOnFoot(kart: Kart) {
-        val t = kart.outProgress.coerceIn(0f, 1f)
-        val step = sin(clock * 24f)
-        val m = when (kart.outStage) {
-            OutStage.CLIMBING -> {
-                // Pops out from under the kart and shakes its head.
-                val out = smooth(t * 1.6f)
-                matrix.set(out * BESIDE, STANDING - (1f - out) * 0.9f + sin(out * HALF_TURN) * 0.9f, 0f, yaw = -QUARTER + sin(t * 25f) * 0.5f, roll = (1f - out) * 2f)
-            }
-            OutStage.FLIPPING -> {
-                val heave = sin(minOf(1f, t * 1.4f) * HALF_TURN)
-                matrix.set(BESIDE - heave * 0.1f, STANDING + heave * 0.35f, 0f, yaw = -QUARTER, pitch = heave * 0.5f)
-            }
-            OutStage.DRAGGING -> {
-                // Walks from the side to the front, then pulls backwards, leaning away from the kart.
-                val walk = smooth(t * 4f)
-                val pull = 0.25f + 0.3f * abs(sin(t * 2f * HALF_TURN))
-                matrix.set(
-                    BESIDE * (1f - smooth(walk * 2f - 1f)), STANDING + abs(step) * 0.14f, IN_FRONT * smooth(walk * 2f),
-                    yaw = -QUARTER - QUARTER * walk, pitch = -pull * walk, roll = step * 0.16f,
-                )
-            }
-            else -> {
-                // A proud leap back into the seat.
-                val x = smooth(t)
-                matrix.set(
-                    driver.x, STANDING + (driver.y - STANDING) * x + sin(t * HALF_TURN) * 2.2f, IN_FRONT + (driver.z - IN_FRONT) * x,
-                    yaw = -HALF_TURN * (1f - x), pitch = t * 2f * HALF_TURN,
-                )
-            }
-        }
-        transforms.setTransform(transforms.getInstance(driver.entity), m)
-    }
-
-    private fun updateEyes(kart: Kart, jiggle: Float, seconds: Float) {
-        val wantedSize = if (kart.face == Face.SHOCKED || kart.outStage == OutStage.FLYING) 1.45f else 1f
-        val blink = (clock + number * 0.9f) % 3.4f < 0.11f
-        val wantedOpen = when {
-            kart.face == Face.SMUG -> 0.55f
-            kart.face == Face.HAPPY && blink -> 0.1f
-            else -> 1f
-        }
-        eyeSize = ease(eyeSize, wantedSize, 18f, seconds)
-        eyeOpen = ease(eyeOpen, wantedOpen, 30f, seconds)
-        val dizzy = kart.face == Face.DIZZY
-        setFlipped(
-            eyes,
-            matrix.set(
-                eyes.x, eyes.y + jiggle, eyes.z,
-                yaw = -kart.steer * 0.12f,
-                roll = if (dizzy) sin(clock * 14f) * 0.35f else 0f,
-                scaleX = eyeSize, scaleY = eyeSize * eyeOpen, scaleZ = eyeSize,
-            ),
-        )
-    }
-
-    private fun place(part: Part, dx: Float, dy: Float, yaw: Float, pitch: Float, roll: Float) {
-        setFlipped(part, matrix.set(part.x + dx, part.y + dy, part.z, yaw, pitch, roll))
-    }
-
-    /** Parts of the kart roll over together, while a driver on foot stays upright. */
-    private fun setFlipped(part: Part, local: FloatArray) {
-        multiply(flip.values, local, product)
-        transforms.setTransform(transforms.getInstance(part.entity), product)
-    }
-
-    private fun turn(angle: Float, by: Float): Float = (angle + by) % (2f * HALF_TURN)
-
-    private companion object {
-        const val FRONT_RADIUS = 0.42f
-        const val BACK_RADIUS = 0.52f
-        const val HALF_TURN = PI.toFloat()
-        const val QUARTER = HALF_TURN / 2
-        const val STANDING = 0.36f
-        const val BESIDE = 2.4f
-        const val IN_FRONT = 3f
-
-        fun smooth(t: Float): Float {
-            val x = t.coerceIn(0f, 1f)
-            return x * x * (3f - 2f * x)
-        }
+        // Everything that rolls over goes with the flip. A driver who has climbed out stays on the ground.
+        puppet.update(race, kart, pose, if (kart.isOut) flip.values else null, seconds)
+        bones.clear()
+        bones.put(puppet.matrices)
+        bones.flip()
+        renderables.setBonesAsMatrices(renderables.getInstance(skin), bones, puppet.boneCount, 0)
     }
 }
 

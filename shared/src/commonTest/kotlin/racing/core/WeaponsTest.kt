@@ -48,8 +48,7 @@ class WeaponsTest {
     @Test
     fun aPlungerHitsTheKartAheadAndIsUsedUp() {
         val race = race(ahead = 18f, left = 1.5f)
-        race.karts[0].item = Item.PLUNGER
-        race.karts[0].itemUses = 1
+        race.karts[0].give(Item.PLUNGER)
         race.inputs[0].useItem = true
         race.step()
         race.inputs[0].useItem = false
@@ -61,8 +60,8 @@ class WeaponsTest {
     }
 
     private fun Race.firePlunger(from: Int) {
-        karts[from].item = Item.PLUNGER
-        karts[from].itemUses = 1
+        karts[from].giftCount = 0
+        karts[from].give(Item.PLUNGER)
         inputs[from].useItem = true
         step()
         inputs[from].useItem = false
@@ -95,7 +94,7 @@ class WeaponsTest {
     }
 
     @Test
-    fun aPunchInTimeCatchesThePlungerAndItFliesBack() {
+    fun aPunchInTimePinsThePlungerOnTheRoadAndItsRopeStopsWhoFiredIt() {
         val race = race(ahead = 30f, left = 0f)
         val victim = race.karts[1]
         race.firePlunger(0)
@@ -107,25 +106,58 @@ class WeaponsTest {
         race.inputs[1].punch = true
         race.step()
         race.inputs[1].punch = false
-        repeat(60) { race.step() }
+        steps = 0
+        while (EventType.CATCH !in race.types() && steps++ < 60) race.step()
         assertTrue(EventType.CATCH in race.types())
+        val pin = race.weapons.plungers.single { it.active }
+        assertTrue(pin.pinned)
+        val x = pin.x
+        val z = pin.z
+        // Nothing happens to the one who fired while there is rope left: up to the plunger, and a little past it.
+        val owner = race.karts[0]
+        assertTrue(owner.speed > 25f)
+        steps = 0
+        while (EventType.YANK !in race.types() && steps++ < 240) {
+            race.step()
+            if (pin.active) assertEquals(x to z, pin.x to pin.z, "It stays where it was slammed down")
+        }
+        assertTrue(EventType.YANK in race.types(), "The rope never ran out")
         assertFalse(EventType.STUCK in race.types())
-        assertEquals(0, victim.caughtFrom)
+        // The rope took all speed away from the plunger, and whipped the kart around.
+        val away = (owner.vx * (owner.x - x) + owner.vz * (owner.z - z)) / kotlin.math.sqrt((owner.x - x) * (owner.x - x) + (owner.z - z) * (owner.z - z))
+        assertTrue(away < 0f, "Still leaving at $away")
+        assertTrue(owner.swirling)
+        assertFalse(pin.active)
+        assertEquals(1, victim.stats.weaponHits)
+        assertTrue(victim.speed > 25f, "The one who caught it drives on, at ${victim.speed}")
+    }
 
-        race.inputs[1].useItem = true
+    @Test
+    fun aPinnedPlungerLetsGoWhenItsKartStaysAway() {
+        val race = race(ahead = 30f, left = 0f)
+        race.firePlunger(0)
+        var steps = 0
+        while (!race.weapons.plungerComesTo(race.karts[1]) && steps++ < 200) race.step()
+        repeat(15) { race.step() }
+        race.inputs[1].punch = true
         race.step()
-        race.inputs[1].useItem = false
-        assertEquals(-1, victim.caughtFrom)
-        repeat(120) { race.step() }
-        val stuck = (0 until race.events.size).first { race.events.type(it) == EventType.STUCK }
-        assertEquals(0, race.events.kart(stuck), "The thrower is hit by the own plunger")
+        race.inputs[1].punch = false
+        while (race.weapons.plungers.none { it.pinned } && steps++ < 400) race.step()
+        // The one who fired stops short of it.
+        KartPhysics.setSpeed(race.karts[0], 0f)
+        race.inputs[0].set(0f, boost = false, honk = false)
+        repeat((Weapons.PIN_SECONDS * 60).toInt() + 5) {
+            KartPhysics.setSpeed(race.karts[0], 0f)
+            race.step()
+        }
+        assertFalse(race.weapons.plungers.any { it.active })
+        assertFalse(EventType.YANK in race.types())
     }
 
     @Test
     fun aToiletMakesTheKartBehindWetOnce() {
         val race = race(ahead = 14f, left = 0f)
-        race.karts[1].item = Item.TOILET
-        race.karts[1].itemUses = 2
+        race.karts[1].give(Item.TOILET)
         race.inputs[1].useItem = true
         race.step()
         race.inputs[1].useItem = false
@@ -149,8 +181,7 @@ class WeaponsTest {
     fun aToiletStaysOnTheRoad() {
         val race = race(ahead = -30f, left = 4f)
         val kart = race.karts[0]
-        kart.item = Item.TOILET
-        kart.itemUses = 1
+        kart.give(Item.TOILET)
         race.inputs[0].useItem = true
         race.step()
         race.inputs[0].useItem = false
@@ -169,28 +200,99 @@ class WeaponsTest {
     }
 
     @Test
-    fun aGiftBoxGivesAnItemAndComesBack() {
+    fun aGiftBubbleGivesTheGiftItShowsAndComesBack() {
         val race = race(ahead = -10f, left = 0f)
         val kart = race.karts[0]
-        val box = race.weapons.boxes[1]
+        val box = race.weapons.boxes.first { !it.isInTheAir }
+        val shown = box.item
+        assertTrue(shown != Item.NONE)
         kart.sample = track.nearest(box.x, box.z, -1)
         kart.x = box.x
         kart.z = box.z
         race.step()
-        assertTrue(kart.item != Item.NONE)
-        assertEquals(kart.item.uses, kart.itemUses)
+        assertEquals(shown, kart.item)
+        assertEquals(1, kart.giftCount)
         assertFalse(box.isThere)
-        repeat(60 * 5) { race.step() }
+        repeat(60 * 7) { race.step() }
         assertTrue(box.isThere)
+        assertTrue(box.item != Item.NONE)
     }
 
     @Test
-    fun boxesStandOnTheRoad() {
+    fun everyGiftIsKeptUntilItIsUsed() {
+        val race = race(ahead = -10f, left = 0f)
+        val kart = race.karts[0]
+        val taken = mutableListOf<Item>()
+        for (box in race.weapons.boxes.filter { !it.isInTheAir }.take(5)) {
+            taken += box.item
+            kart.sample = track.nearest(box.x, box.z, -1)
+            kart.x = box.x
+            kart.z = box.z
+            race.weapons.step(Race.STEP)
+        }
+        assertEquals(5, kart.giftCount)
+        assertEquals(taken, List(5) { kart.gift(it) })
+        // Any of them can be used, not only the oldest.
+        kart.gifts[3] = Item.BUBBLE.ordinal
+        race.inputs[0].useSlot = 3
+        race.weapons.step(Race.STEP)
+        assertEquals(4, kart.giftCount)
+        assertTrue(kart.bubble > 0f)
+        assertEquals(taken.filterIndexed { i, _ -> i != 3 }, List(4) { kart.gift(it) })
+    }
+
+    @Test
+    fun bubblesStandBesideTheRoadAndHangBehindRamps() {
         val race = Race(track)
-        assertTrue(race.weapons.boxes.size >= 24)
-        for (box in race.weapons.boxes) {
-            val i = track.nearest(box.x, box.z, -1)
-            assertTrue(abs(track.offsetAt(box.x, box.z, i)) < track.halfWidth - 1f)
+        val boxes = race.weapons.boxes
+        assertTrue(boxes.size >= 20, "Only ${boxes.size}")
+        val onGrass = boxes.count { !it.isInTheAir && abs(track.offsetAt(it.x, it.z, it.sample)) > track.halfWidth + Track.KERB_WIDTH }
+        assertTrue(onGrass >= 12, "Only $onGrass on the grass")
+        for (box in boxes) {
+            assertTrue(abs(track.offsetAt(box.x, box.z, box.sample)) < track.limit(box.sample) - 1f, "Behind the wall")
+            assertFalse(track.isLoop(box.sample))
+        }
+        assertEquals(6, boxes.count { it.isInTheAir })
+    }
+
+    @Test
+    fun strayDogsWaitBesideTheRoadAndAreInNoBubble() {
+        val race = race(ahead = -10f, left = 0f)
+        val strays = race.weapons.boxes.filter { it.isStray }
+        assertTrue(strays.size in 3..8, "${strays.size} stray dogs")
+        for (box in race.weapons.boxes) assertEquals(box.isStray, box.item == Item.DOG)
+        val kart = race.karts[0]
+        val stray = strays.first()
+        assertTrue(abs(track.offsetAt(stray.x, stray.z, stray.sample)) > track.halfWidth * 0.7f)
+        kart.sample = stray.sample
+        kart.x = stray.x
+        kart.z = stray.z
+        race.weapons.step(Race.STEP)
+        assertEquals(Item.DOG, kart.item)
+        assertFalse(stray.isThere)
+        KartPhysics.place(kart, track, 20f, 0f)
+        repeat(60 * 13) { race.weapons.step(Race.STEP) }
+        assertTrue(stray.isThere, "Another stray comes")
+        assertEquals(Item.DOG, stray.item)
+    }
+
+    @Test
+    fun aJumpOffARampReachesTheLowBubbleAndABoostedOneTheHighOne() {
+        for (boost in listOf(false, true)) {
+            val race = Race(track, kartCount = 1, playerIds = setOf(0))
+            repeat(60 * 4) { race.step() }
+            val kart = race.karts[0]
+            val air = race.weapons.boxes.filter { it.isInTheAir }.sortedBy { track.wrap(it.sample - track.indexAt(60f)) }.take(2)
+            KartPhysics.place(kart, track, 50f, 0f)
+            KartPhysics.setSpeed(kart, if (boost) 50f else 36f)
+            kart.boostMeter = 1f
+            repeat(130) {
+                race.inputs[0].set(0f, boost = boost, honk = false)
+                race.step()
+            }
+            // A boost is good for both, and nobody gets the high one without.
+            assertEquals(if (boost) 2 else 1, kart.giftCount, "boost $boost")
+            assertFalse(air[0].isThere)
         }
     }
 

@@ -1,0 +1,22 @@
+// A gift bubble or a soap bubble: clear in the middle and milky around the edge, so what is inside shows well.
+// The sun glints on it like on everything else.
+material {
+    name : bubble,
+    shadingModel : lit,
+    blending : transparent,
+    depthWrite : false,
+    parameters : [ { type : float3, name : tint } ],
+    variantFilter : [ skinning, ssr, stereo ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float facing = abs(dot(getWorldGeometricNormalVector(), getWorldViewVector()));
+        float alpha = 0.06 + 0.5 * pow(1.0 - facing, 3.0);
+        material.baseColor = vec4(materialParams.tint * alpha, alpha);
+        material.roughness = 0.08;
+        material.metallic = 0.0;
+        material.reflectance = 0.6;
+    }
+}

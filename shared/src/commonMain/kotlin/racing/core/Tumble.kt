@@ -17,8 +17,8 @@ internal object Tumble {
     private const val PARTS = 4
 
     // Corners, to the left of the middle and above it. The head comes last, because it is gone when the driver is out.
-    private val LEFT = floatArrayOf(1.02f, -1.02f, 1.15f, -1.15f, 0.7f, -0.7f, 0.5f, -0.5f)
-    private val UP = floatArrayOf(-MIDDLE, -MIDDLE, 0.15f, 0.15f, 0.75f, 0.75f, 1.8f, 1.8f)
+    private val LEFT = floatArrayOf(1.02f, -1.02f, 1.24f, -1.24f, 0.7f, -0.7f, 0.6f, -0.6f)
+    private val UP = floatArrayOf(-MIDDLE, -MIDDLE, 0.15f, 0.15f, 0.75f, 0.75f, 1.95f, 1.95f)
     private const val WITHOUT_HEAD = 6
     private const val BOUNCE = 0.25f
     private const val FRICTION = 0.7f

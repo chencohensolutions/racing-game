@@ -321,7 +321,7 @@ class RaceTest {
             var grass = 0
             var steps = 0
             run(race) { grass += it.karts.count { k -> k.onGrass }; steps += 8 }
-            println("Race $seed: ${race.karts.minOf { it.finishTime }} to ${race.karts.maxOf { it.finishTime }} s, bumps ${race.karts.sumOf { it.stats.bumps } / 2}, swirls ${race.karts.sumOf { it.stats.swirls }}, knockouts ${race.karts.sumOf { it.stats.knockouts }}, walls ${race.karts.sumOf { it.stats.wallHits }}, weapon hits ${race.karts.sumOf { it.stats.weaponHits }}, grass ${100 * grass / steps}%")
+            println("Race $seed: ${race.karts.minOf { it.finishTime }} to ${race.karts.maxOf { it.finishTime }} s, bumps ${race.karts.sumOf { it.stats.bumps } / 2}, swirls ${race.karts.sumOf { it.stats.swirls }}, knockouts ${race.karts.sumOf { it.stats.knockouts }}, walls ${race.karts.sumOf { it.stats.wallHits }}, weapon hits ${race.karts.sumOf { it.stats.weaponHits }}, fights ${race.karts.sumOf { it.stats.fights } / 2}, grass ${100 * grass / steps}%")
         }
     }
 }

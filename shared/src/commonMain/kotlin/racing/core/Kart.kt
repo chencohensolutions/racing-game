@@ -14,18 +14,25 @@ class KartInput {
     var boost = false
     var honk = false
     var punch = false
-    var useItem = false
+
+    /** Which of the gathered gifts to use now, counted from 0, or -1. */
+    var useSlot = -1
+
+    /** Uses the oldest gift. */
+    var useItem: Boolean
+        get() = useSlot == 0
+        set(value) { useSlot = if (value) 0 else -1 }
 
     internal fun copyFrom(other: KartInput) {
         set(other.steer, other.boost, other.honk)
         punch = other.punch
-        useItem = other.useItem
+        useSlot = other.useSlot
     }
 
     internal fun clearTaps() {
         honk = false
         punch = false
-        useItem = false
+        useSlot = -1
     }
 
     /** Only what is held down. Taps belong to one step. */
@@ -48,6 +55,9 @@ class KartInput {
 enum class OutStage(val seconds: Float) { RACING(0f), FLYING(1.6f), CLIMBING(0.35f), FLIPPING(0.45f), DRAGGING(0.6f), JUMPING_IN(0.25f) }
 
 enum class Face { HAPPY, SMUG, SHOCKED, DIZZY }
+
+/** Where a kart's dog is. */
+enum class DogStage { HOME, CHASING, HUGGING, RETURNING }
 
 /** One kart. The view may read everything; only the race changes it. */
 class Kart(val id: Int) {
@@ -116,11 +126,72 @@ class Kart(val id: Int) {
     /** Metres driven from the start line. Negative before crossing it the first time. */
     var travelled = 0f; internal set
 
-    var item = Item.NONE; internal set
-    var itemUses = 0; internal set
+    /** The gifts it gathered and has not used yet, oldest first. */
+    internal val gifts = IntArray(MOST_GIFTS)
+    var giftCount = 0; internal set
 
-    /** The kart whose plunger this one caught and still holds up, or -1. */
-    var caughtFrom = -1; internal set
+    /** The oldest gift. */
+    val item: Item get() = gift(0)
+
+    fun gift(slot: Int): Item = if (slot in 0 until giftCount) Item.entries[gifts[slot]] else Item.NONE
+
+    // What gifts do to it, in seconds that are left. See [Gifts].
+    /** A pogo spring is out under it. */
+    var pogo = 0f; internal set
+
+    /** An open umbrella, under which it falls slowly. */
+    var umbrella = 0f; internal set
+
+    /** A firework rocket on its tail: very fast and hard to steer. */
+    var rocket = 0f; internal set
+
+    /** Flat as a pancake under an anvil, and slow. */
+    var flat = 0f; internal set
+
+    /** Under a rain cloud, on a wet road. */
+    var rained = 0f; internal set
+    internal var rainedBy = -1
+
+    /** In a soap bubble that takes the next hit. */
+    var bubble = 0f; internal set
+
+    /** Blowing a tuba. */
+    var tuba = 0f; internal set
+
+    /** Hypnotised: left is right and right is left. */
+    var mirrored = 0f; internal set
+
+    /** Somebody else steers it by remote control. */
+    var remote = 0f; internal set
+    internal var remoteSteer = 0f
+
+    /** Its driver holds the remote control of kart [steers]. */
+    var steering = 0f; internal set
+    var steers = -1; internal set
+
+    /** A fishing line is out to kart [rodTo], with [rodItem] on the hook. */
+    var rod = 0f; internal set
+    var rodTo = -1; internal set
+    var rodItem = Item.NONE; internal set
+
+    /** In love with the driver of kart [loves], and unable to drive away from them. */
+    var love = 0f; internal set
+    var loves = -1; internal set
+
+    /** A tornado turns around it. */
+    var tornado = 0f; internal set
+
+    /** Its dog is away: on the way to kart [dogTo], on it, or on the way home. Seconds left of that part. */
+    var dog = 0f; internal set
+    var dogStage = DogStage.HOME; internal set
+    var dogTo = -1; internal set
+
+    /** The dog of kart [lickedBy] hugs and licks the driver, who is slow and can hardly steer. */
+    var licked = 0f; internal set
+    var lickedBy = -1; internal set
+
+    /** The fastest it wants to go just now. Worked out again before every step. */
+    internal var speedLimit = Float.MAX_VALUE
 
     /** Seconds that a plunger on a rope still holds this kart back. Below 0 it rests, so nobody gets stuck again and again. */
     internal var pulled = -Weapons.PULL_REST
@@ -128,9 +199,6 @@ class Kart(val id: Int) {
     /** The kart at the other end of the rope, when [isPulled]. */
     var pulledBy = -1; internal set
     val isPulled: Boolean get() = pulled > 0f
-
-    /** False when the plunger was thrown back to somebody behind, who can't pull anyone forwards. */
-    internal var pullsForward = true
 
     /** Above 0 while the rope pulls this kart forwards. */
     internal var pulling = 0f
@@ -155,6 +223,18 @@ class Kart(val id: Int) {
     /** 1 when the glove flies out to the left, -1 to the right. */
     var punchSide = 1; internal set
     var punchWait = 0f; internal set
+
+    /** Seconds that a fight with the driver of kart [fightWith] still lasts. Nobody steers meanwhile. See [Fights]. */
+    var fight = 0f; internal set
+    val fighting: Boolean get() = fight > 0f
+    var fightWith = -1; internal set
+
+    /** 1 when the other kart is on the left, -1 on the right. */
+    var fightSide = 1; internal set
+
+    /** Slaps landed in this fight. */
+    var fightHits = 0; internal set
+    internal var fightRest = 0f
 
     val stats = KartStats()
 
@@ -288,26 +368,72 @@ class Kart(val id: Int) {
         faceTime = s.float(faceTime)
         airTime = s.float(airTime)
         topSpeed = s.float(topSpeed)
+        fight = s.float(fight)
+        fightRest = s.float(fightRest)
+        pogo = s.float(pogo)
+        umbrella = s.float(umbrella)
+        rocket = s.float(rocket)
+        flat = s.float(flat)
+        rained = s.float(rained)
+        bubble = s.float(bubble)
+        tuba = s.float(tuba)
+        mirrored = s.float(mirrored)
+        remote = s.float(remote)
+        remoteSteer = s.float(remoteSteer)
+        steering = s.float(steering)
+        rod = s.float(rod)
+        love = s.float(love)
+        tornado = s.float(tornado)
+        dog = s.float(dog)
+        licked = s.float(licked)
         boosting = s.flag(boosting)
         onGrass = s.flag(onGrass)
         finished = s.flag(finished)
         recovering = s.flag(recovering)
         inLoop = s.flag(inLoop)
-        pullsForward = s.flag(pullsForward)
         loose = s.flag(loose)
         tipped = s.flag(tipped)
         drift = s.byte(drift)
         place = s.byte(place)
-        itemUses = s.byte(itemUses)
+        giftCount = s.byte(giftCount)
+        for (i in 0 until giftCount) gifts[i] = s.byte(gifts[i])
+        rainedBy = s.byte(rainedBy)
+        steers = s.byte(steers)
+        rodTo = s.byte(rodTo)
+        loves = s.byte(loves)
+        dogTo = s.byte(dogTo)
+        lickedBy = s.byte(lickedBy)
+        dogStage = DogStage.entries[s.byte(dogStage.ordinal)]
+        rodItem = Item.entries[s.byte(rodItem.ordinal)]
         punchSide = s.byte(punchSide)
-        caughtFrom = s.byte(caughtFrom)
         shovedBy = s.byte(shovedBy)
         pulledBy = s.byte(pulledBy)
+        fightWith = s.byte(fightWith)
+        fightSide = s.byte(fightSide)
+        fightHits = s.byte(fightHits)
         sample = s.int(sample)
         outStage = OutStage.entries[s.byte(outStage.ordinal)]
         face = Face.entries[s.byte(face.ordinal)]
-        item = Item.entries[s.byte(item.ordinal)]
         stats.sync(s)
+    }
+
+    internal fun give(item: Item): Boolean {
+        if (giftCount >= MOST_GIFTS || item == Item.NONE) return false
+        gifts[giftCount++] = item.ordinal
+        return true
+    }
+
+    internal fun takeGift(slot: Int): Item {
+        val item = gift(slot)
+        if (item == Item.NONE) return item
+        for (i in slot until giftCount - 1) gifts[i] = gifts[i + 1]
+        giftCount--
+        return item
+    }
+
+    companion object {
+        /** So many gifts fit in a kart. */
+        const val MOST_GIFTS = 8
     }
 
     internal fun show(newFace: Face, seconds: Float) {
@@ -329,6 +455,13 @@ class KartStats {
     var driftSeconds = 0f; internal set
     var backwardsSeconds = 0f; internal set
 
+    /** Fights between drivers, and how many of them this one won. */
+    var fights = 0; internal set
+    var fightsWon = 0; internal set
+
+    /** Gifts used. */
+    var gifts = 0; internal set
+
     internal fun sync(s: StateStream) {
         honks = s.int(honks)
         wallHits = s.int(wallHits)
@@ -338,6 +471,9 @@ class KartStats {
         knockouts = s.int(knockouts)
         driftSeconds = s.float(driftSeconds)
         backwardsSeconds = s.float(backwardsSeconds)
+        fights = s.int(fights)
+        fightsWon = s.int(fightsWon)
+        gifts = s.int(gifts)
     }
 }
 
@@ -507,13 +643,20 @@ internal object KartPhysics {
                 ahead *= before / after
                 sideways *= before / after
             }
-            val fast = kart.boosting || kart.burst > 0f || kart.pulling > 0f
-            var target = kart.topSpeed * kart.catchUp * (1f - 0.1f * abs(kart.steer)) + if (kart.boosting || kart.burst > 0f) KartRules.BOOST_SPEED else if (kart.pulling > 0f) KartRules.ROPE_SPEED else 0f
+            val fast = kart.boosting || kart.burst > 0f || kart.pulling > 0f || kart.rocket > 0f
+            var target = kart.topSpeed * kart.catchUp * (1f - 0.1f * abs(kart.steer)) + when {
+                kart.rocket > 0f -> Gifts.ROCKET_SPEED
+                kart.boosting || kart.burst > 0f -> KartRules.BOOST_SPEED
+                kart.pulling > 0f -> KartRules.ROPE_SPEED
+                else -> 0f
+            }
             if (kart.isPulled) target *= KartRules.HELD_BACK
             if (kart.inLoop) target += LOOP_SPEED
             target *= 1f - 0.45f * kart.slope
             target *= 1f - (1f - KartRules.GRASS_SPEED) * onGrass
             if (kart.recovering) target *= 0.5f
+            if (kart.flat > 0f) target *= Gifts.FLAT_SPEED
+            target = minOf(target, kart.speedLimit)
             ahead = approach(ahead, target, (if (fast || kart.isPulled) KartRules.BOOST_ACCELERATION else KartRules.ACCELERATION) * kart.press.coerceIn(0f, 1f) * dt)
         }
         kart.speed = ahead

@@ -54,6 +54,11 @@ class RaceRenderer(
     private val frameInfo = arrayOf(Renderer.FrameInfo())
     private var firstPicture: Fence? = null
 
+    /** For the log: when this renderer was made, when everything was loaded, and how long the karts took. */
+    private val made = System.nanoTime()
+    private var loaded = 0L
+    private var kartLoading = 0L
+
     init {
         Gltfio.init()
         Utils.init()
@@ -87,6 +92,7 @@ class RaceRenderer(
     private lateinit var puffs: Puffs
     private lateinit var water: Puffs
     private lateinit var weapons: WeaponsView
+    private lateinit var gifts: GiftsView
 
     private var pointer = 0
     private val pointerPlace = Transform()
@@ -105,10 +111,16 @@ class RaceRenderer(
         layout.city?.let { shape -> signs?.pages(shape.boards)?.forEach { page -> toLoad += { signs.add(page) } } }
         if (layout.track.town != null) toLoad += { pointer = models.loadMany("ice_cream", 1, shadows = false, inMirror = false).first().root }
         val kartCount = game.race.karts.size
-        for (i in 0 until kartCount) toLoad += { karts += KartView(engine.transformManager, ground, models.load("kart_$i"), i) }
+        for (i in 0 until kartCount) toLoad += {
+            val began = System.nanoTime()
+            val rig = files.open("models/kart_$i.rig").bufferedReader().use { it.readText() }
+            karts += KartView(engine, ground, models.loadKart("kart_$i"), rig, i)
+            kartLoading += System.nanoTime() - began
+        }
         toLoad += { puffs = Puffs(ground, models.loadMany("puff", PUFFS, shadows = false)) }
         toLoad += { water = Puffs(ground, models.loadMany("drop", DROPS, shadows = false)) }
         toLoad += { weapons = WeaponsView(ground, models, game.race.weapons, kartCount) }
+        toLoad += { gifts = GiftsView(ground, models, game.race) }
 
         game.onEvent = ::onEvent
         game.ready = false
@@ -137,8 +149,12 @@ class RaceRenderer(
         if (toLoad.isNotEmpty()) {
             val began = System.nanoTime()
             while (toLoad.isNotEmpty() && System.nanoTime() - began < LOAD_FOR) toLoad.removeFirst()()
+            if (toLoad.isEmpty()) loaded = System.nanoTime()
             return
         }
+        // While the GPU still builds the shaders for the picture before, it gets no new one. The queue to it would
+        // fill up, and this thread, which also answers touches, would wait with it until Android calls the game stuck.
+        if (!game.ready && firstPictureIsInTheMaking()) return
         val seconds = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
         lastFrame = now
         val started = System.nanoTime()
@@ -157,19 +173,27 @@ class RaceRenderer(
         if (renderer.getFrameInfoHistory(frameInfo) > 0) stats.gpuTime(frameInfo[0].gpuFrameDuration)
         stats.cpuTime(System.nanoTime() - started)
         stats.drawn(now)
-        if (!game.ready) waitForFirstPicture()
+        if (!game.ready) {
+            framesSent++
+            firstPicture = engine.createFence()
+        }
     }
 
-    /** The first frames prepare shaders, which can take seconds. The race waits until the GPU has really drawn them. */
-    private fun waitForFirstPicture() {
-        framesSent++
-        if (framesSent < 3) return
-        val fence = firstPicture ?: engine.createFence().also { firstPicture = it }
-        if (fence.wait(Fence.Mode.FLUSH, 0) == Fence.FenceStatus.TIMEOUT_EXPIRED) return
+    /**
+     * The first frames prepare shaders, which can take seconds, or most of a minute on an emulator. Each one is sent alone,
+     * and the race waits until the GPU has really drawn the last of them. True while the one before is not done.
+     */
+    private fun firstPictureIsInTheMaking(): Boolean {
+        val fence = firstPicture ?: return false
+        if (fence.wait(Fence.Mode.FLUSH, 0) == Fence.FenceStatus.TIMEOUT_EXPIRED) return true
         engine.destroyFence(fence)
         firstPicture = null
+        if (framesSent < FIRST_PICTURES) return false
         game.ready = true
-        Log.i("Racing", "Ready")
+        // Loading is reading the models; the first pictures are where the GPU builds its shaders.
+        val now = System.nanoTime()
+        Log.i("Racing", "Ready: loading ${(loaded - made) / 1_000_000} ms, of which karts ${kartLoading / 1_000_000} ms, first pictures ${(now - loaded) / 1_000_000} ms")
+        return false
     }
 
     private fun moveEverything(seconds: Float) {
@@ -178,11 +202,17 @@ class RaceRenderer(
             shownSession = session
             chase.restart()
         }
-        for (i in karts.indices) if (i < session.race.karts.size) karts[i].update(session.race.karts[i], session.poses[i], seconds) else karts[i].hide()
-        puffs.update(session.race.karts, session.poses, seconds)
+        val own = game.playerKart
+        for (i in karts.indices) {
+            val inTheWay = i != game.player && i != own.fightWith && i < session.poses.size && chase.hides(session.poses[game.player], session.poses[i])
+            if (i < session.race.karts.size && !inTheWay) karts[i].update(session.race, session.race.karts[i], session.poses[i], seconds, gifts.flatness(i)) else karts[i].hide()
+        }
+        puffs.update(session.race.karts, session.poses, karts, seconds)
         water.fade(seconds)
-        for (kart in session.race.karts) if (kart.wetness > 0f && ++dripping % 5 == 0) water.spray(session.poses[kart.id], 1)
+        // Water drips off a wet kart, rain falls on one under a cloud, and a licked one is slobbered on.
+        for (kart in session.race.karts) if ((kart.wetness > 0f || kart.rained > 0f || kart.licked > 0f) && ++dripping % 5 == 0) water.spray(session.poses[kart.id], 1)
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
+        gifts.update(session.race, session.poses, seconds, game.player, chase.x, chase.z)
         showNextGate(seconds)
         chase.update(game.playerKart, session.poses[game.player], seconds)
     }
@@ -199,6 +229,7 @@ class RaceRenderer(
 
     private fun onEvent(type: EventType, kart: Int) {
         if (kart < 0) return
+        karts.getOrNull(kart)?.on(type)
         puffs.burst(type, game.session.poses[kart])
         if (type == EventType.SPLASH) water.spray(game.session.poses[kart], 16)
         if (kart != game.player) return
@@ -319,6 +350,9 @@ class RaceRenderer(
 
         /** Nanoseconds of loading on each screen refresh. */
         const val LOAD_FOR = 12_000_000L
+
+        /** So many pictures are drawn, one after the other, before the race may start. */
+        const val FIRST_PICTURES = 3
         val MIRROR_SCENERY = setOf(PropKind.HILL, PropKind.DONUT_ARCH)
         val WARM_UP_MIRROR = ScreenArea(0, 0, 64, 16)
     }
