@@ -169,7 +169,10 @@ internal object Chassis {
             if (edge > KERB_STONE) return -kart.floor
             if (edge > 0f) return CityGround.KERB_Y - kart.floor
             val along = (x - kart.x) * track.dirX[i] + (z - kart.z) * track.dirZ[i]
-            return Track.ROAD_HEIGHT + asphalt(x, z) + track.rampAt(x, z, i) - kart.floor - kart.slope * along
+            val level = kart.floor + kart.slope * along
+            // The side of a ramp is a wall, and wheels don't climb walls.
+            val ramp = track.rampAt(x, z, i).let { if (it - level > TownDriving.STEP_UP + maxOf(0f, kart.body)) 0f else it }
+            return Track.ROAD_HEIGHT + asphalt(x, z) + ramp - level
         }
         val side = abs(track.offsetAt(x, z, i))
         val surface = when {

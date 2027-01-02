@@ -38,8 +38,7 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
             val plunger = weapons.plungers[i]
             if (!plunger.active) ground.hide(plungers[i])
             else {
-                // Wobbles in the air like an arrow.
-                val wobble = sin(plunger.age * 22f) * 0.12f
+                val wobble = wobble(plunger.age)
                 ground.place(plungers[i], matrix.set(plunger.x, FLIGHT, plunger.z, yaw = plunger.yaw + wobble, pitch = wobble * 0.6f, roll = plunger.age * 9f, scaleX = SIZE), plunger.sample)
             }
         }
@@ -81,7 +80,12 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
             val end = poses[i]
             drawRope(rope++, poses[karts[i].pulledBy], end.x, end.y + 1f, end.z, STUCK_AT + LENGTH - INSIDE, end.sample, tight = true)
         }
-        for (plunger in weapons.plungers) if (plunger.active && rope < ROPES) drawRope(rope++, poses[plunger.owner], plunger.x, FLIGHT, plunger.z, LENGTH, plunger.sample, tight = false)
+        for (plunger in weapons.plungers) if (plunger.active && rope < ROPES) {
+            // It turns in the air, so the end of its stick is not always on the line to the one who threw it.
+            val yaw = plunger.yaw + wobble(plunger.age)
+            val stick = LENGTH - INSIDE
+            drawRope(rope++, poses[plunger.owner], plunger.x - sin(yaw) * stick, FLIGHT, plunger.z - cos(yaw) * stick, 0f, plunger.sample, tight = false)
+        }
         for (k in rope * PIECES until ropes.size) ground.hide(ropes[k])
         for (i in gloves.indices) {
             if (i < karts.size && karts[i].punchTime > 0f) drawPunch(i, karts[i], poses[i])
@@ -93,6 +97,9 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
     }
 
     /** From the nose of [from] to [gap] metres before a place, in short pieces that follow the road. */
+    /** A plunger wobbles in the air like an arrow. */
+    private fun wobble(age: Float) = sin(age * 22f) * 0.12f
+
     private fun drawRope(rope: Int, from: KartPose, endX: Float, endY: Float, endZ: Float, gap: Float, endSample: Int, tight: Boolean) {
         val dx = endX - from.x
         val dz = endZ - from.z
@@ -145,7 +152,7 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
         const val STUCK_AT = 1.9f
         const val NOSE = 1.2f
 
-        /** So far a tight rope goes into the stick, so that no gap shows when the plunger shakes. */
+        /** So far a rope goes into the stick, so that no gap shows when the plunger shakes. */
         const val INSIDE = 0.4f
         const val FLIGHT = Track.ROAD_HEIGHT + 1.1f
         const val ROPES = 8
