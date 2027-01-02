@@ -216,7 +216,7 @@ class RaceRenderer(
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
         gifts.update(session.race, session.poses, seconds, game.player, chase.x, chase.z)
         showNextGate(seconds)
-        fences?.update(session.race.signs, seconds)
+        fences?.update(session.race.signs, seconds, chase.x, chase.z)
         chase.update(game.playerKart, session.poses[game.player], seconds)
     }
 
