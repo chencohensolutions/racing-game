@@ -218,7 +218,7 @@ object CityTracks {
         }
     }
 
-    /** All other streets close by, cut off where the race passes. */
+    /** All other streets close by, up to the road of the race. */
     private fun sideStreets(map: StreetMap, track: Track): List<SideStreet> {
         val road = Nearby(20f)
         for (i in 0 until track.count) road.add(i, track.x[i], track.z[i])
@@ -244,8 +244,8 @@ object CityTracks {
                     val pz = az + (bz - az) * t
                     var close = false
                     far.each(px, pz, SEE_STREETS) { close = true }
-                    // The corners of this piece must stay off the kerb too.
-                    val needed = track.halfWidth + Track.KERB_WIDTH + half * 0.6f
+                    // It ends under the road, which is a little higher, so the kerb cuts it off cleanly.
+                    val needed = track.halfWidth - 3f
                     if (close) road.each(px, pz, needed) { i ->
                         val dx = px - track.x[i]
                         val dz = pz - track.z[i]

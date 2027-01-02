@@ -293,7 +293,9 @@ class TrackGeometry(track: Track, groundSize: Float = 560f, private val city: Ci
 
         /** A little below the field, so the slope cuts through it cleanly. */
         private const val SLOPE_Y = -1.6f
-        private const val SIDE_Y = 0.12f
+
+        /** Above the pavement and below the road. */
+        private const val SIDE_Y = 0.05f
         private const val WATER_Y = 0.02f
         private val PAVEMENT = floatArrayOf(0.72f, 0.58f, 0.42f)
         private val SIDE_ROAD = floatArrayOf(0.2f, 0.19f, 0.25f)
