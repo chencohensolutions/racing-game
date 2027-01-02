@@ -56,6 +56,7 @@ class RaceGame(context: Context) {
     // Controls, set by touch.
     var steer = 0f
     var boost = false
+    var brake = false
     private var honk = false
     private var punch = false
     private var useSlot = -1
@@ -126,6 +127,7 @@ class RaceGame(context: Context) {
     fun pause() {
         if (results == null) paused = true
         boost = false
+        brake = false
         steer = 0f
     }
 
@@ -190,7 +192,7 @@ class RaceGame(context: Context) {
         if (screen == Screen.RACE) {
             if (paused && !isOnline) return 0f
             if (steer != 0f) showSteeringHint = false
-            session.setPlayerInput(player, steer, boost, honk, punch, useSlot = useSlot)
+            session.setPlayerInput(player, steer, boost, honk, punch, useSlot = useSlot, brake = brake)
         }
         honk = false
         punch = false

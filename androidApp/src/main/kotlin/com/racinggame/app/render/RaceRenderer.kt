@@ -93,6 +93,7 @@ class RaceRenderer(
     private lateinit var water: Puffs
     private lateinit var weapons: WeaponsView
     private lateinit var gifts: GiftsView
+    private var arrows: RoadArrows? = null
 
     private var pointer = 0
     private val pointerPlace = Transform()
@@ -121,6 +122,7 @@ class RaceRenderer(
         toLoad += { water = Puffs(ground, models.loadMany("drop", DROPS, shadows = false)) }
         toLoad += { weapons = WeaponsView(ground, models, game.race.weapons, kartCount) }
         toLoad += { gifts = GiftsView(ground, models, game.race) }
+        if (layout.track.town != null) toLoad += { arrows = RoadArrows(ground, models) }
 
         game.onEvent = ::onEvent
         game.ready = false
@@ -214,6 +216,7 @@ class RaceRenderer(
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
         gifts.update(session.race, session.poses, seconds, game.player, chase.x, chase.z)
         showNextGate(seconds)
+        arrows?.update(layout.track, game.playerKart, seconds, shown = !game.playerKart.finished && game.screen == RaceGame.Screen.RACE)
         chase.update(game.playerKart, session.poses[game.player], seconds)
     }
 

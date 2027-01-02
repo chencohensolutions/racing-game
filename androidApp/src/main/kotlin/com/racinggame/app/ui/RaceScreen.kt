@@ -141,11 +141,13 @@ private fun Hud(game: RaceGame) {
         Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 66.dp), Ink.yellow)
         if (game.showSteeringHint && !game.fighting) {
             PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
-                Words("Slide here to steer. Long turns fill BOOST.\nBubbles beside the road hold gifts. Tap a gift to use it.\nPUNCH just before a plunger hits you to pin it on the road.\nSide by side with a rival, the drivers fight: tap SLAP fast.", 15.sp)
+                Words("Slide here to steer. Long turns fill BOOST, BRAKE stops.\nDrive through a bubble to take its gift. Tap a gift to use it.\nPUNCH just before a plunger hits you to pin it on the road.\nSide by side with a rival, the drivers fight: tap SLAP fast.", 15.sp)
             }
         }
         DriveButtons(game, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
         MoreGifts(game, Modifier.align(Alignment.BottomEnd).padding(end = 226.dp, bottom = 157.dp))
+        // Held, it stops the kart, and then rolls it back: for a missed checkpoint or a wall in front of the nose.
+        RoundButton("BRAKE", Ink.blue, 70.dp, 15.sp, Modifier.align(Alignment.BottomEnd).padding(end = 232.dp, bottom = 14.dp), Ink.cream) { game.brake = it }
     }
 }
 

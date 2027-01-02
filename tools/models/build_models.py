@@ -470,6 +470,12 @@ def bubble():
     ball((0, 0, 0), 1, (1, 1, 1), detail=12)
 
 
+def arrow():
+    # Painted on the road, pointing the way of the race: two flat strokes that meet at the tip.
+    for side in (-1, 1):
+        box((side * .55, .35, 0), (.95, .22, .02), YELLOW, rot=(0, 0, math.atan2(1.3, side * 1.1)), bevel=.015, steps=2)
+
+
 def line():
     can((0, -.5, 0), .02, 1, WHITE, rot=(HALF, 0, 0), bevel=.002, sides=5)
 
@@ -528,7 +534,7 @@ def gifts(icons):
                         ("trampoline", trampoline), ("bubble", soap), ("tuba", tuba), ("glasses", glasses), ("remote", remote),
                         ("rod", rod), ("potion", potion), ("jack", jack), ("tornado", tornado), ("dog", dog)):
         gift("gift_" + name, build, icons)
-    for name, build in (("heart", heart), ("bubble", bubble), ("line", line)):
+    for name, build in (("heart", heart), ("bubble", bubble), ("line", line), ("arrow", arrow)):
         gift(name, build, None)
     old_gift("plunger", icons)
     old_gift("toilet", icons)
