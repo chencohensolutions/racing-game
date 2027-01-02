@@ -1,0 +1,33 @@
+== log
+01-02 14:04:55.929 11578 11578 I Filament: FEngine (64 bits) created at 0xb40072fdd40540e0 (threading is enabled)
+01-02 14:04:55.930 11578 11608 I Filament: Producer Throttling API available
+01-02 14:04:55.930 11578 11608 I Filament: FEngine resolved backend: OpenGL
+01-02 14:04:55.947 11578 11608 I Filament: [Google (Apple)], [Android Emulator OpenGL ES Translator (Apple M5)], [OpenGL ES 3.0 (4.1 Metal - 91.7)], [OpenGL ES GLSL ES 3.00]
+01-02 14:04:55.959 11578 11608 I Filament: Feature level: 1
+01-02 14:04:55.959 11578 11608 I Filament: Active workarounds: 
+01-02 14:04:55.959 11578 11608 I Filament: disable_es2_srgb_ext
+01-02 14:04:55.960 11578 11578 I Filament: Backend feature level: 1
+01-02 14:04:55.960 11578 11578 I Filament: FEngine feature level: 1
+01-02 14:05:37.456 11578 11578 I Racing  : Ready
+== log-start
+01-02 14:03:46.264 10595 10595 I Filament: FEngine (64 bits) created at 0xb40072fdd40500d0 (threading is enabled)
+01-02 14:03:46.265 10595 10626 I Filament: Producer Throttling API available
+01-02 14:03:46.265 10595 10626 I Filament: FEngine resolved backend: OpenGL
+01-02 14:03:46.278 10595 10626 I Filament: [Google (Apple)], [Android Emulator OpenGL ES Translator (Apple M5)], [OpenGL ES 3.0 (4.1 Metal - 91.7)], [OpenGL ES GLSL ES 3.00]
+01-02 14:03:46.279 10595 10626 I Filament: Feature level: 1
+01-02 14:03:46.279 10595 10626 I Filament: Active workarounds: 
+01-02 14:03:46.279 10595 10626 I Filament: disable_es2_srgb_ext
+01-02 14:03:46.280 10595 10595 I Filament: Backend feature level: 1
+01-02 14:03:46.280 10595 10595 I Filament: FEngine feature level: 1
+01-02 14:04:27.269 10595 10595 I Racing  : Ready
+== log-closeup
+01-02 14:01:49.303  8685  8685 I Filament: FEngine (64 bits) created at 0xb40072fdd40540e0 (threading is enabled)
+01-02 14:01:49.305  8685  8715 I Filament: Producer Throttling API available
+01-02 14:01:49.305  8685  8715 I Filament: FEngine resolved backend: OpenGL
+01-02 14:01:49.323  8685  8715 I Filament: [Google (Apple)], [Android Emulator OpenGL ES Translator (Apple M5)], [OpenGL ES 3.0 (4.1 Metal - 91.7)], [OpenGL ES GLSL ES 3.00]
+01-02 14:01:49.332  8685  8715 I Filament: Feature level: 1
+01-02 14:01:49.333  8685  8715 I Filament: Active workarounds: 
+01-02 14:01:49.333  8685  8715 I Filament: disable_es2_srgb_ext
+01-02 14:01:49.333  8685  8685 I Filament: Backend feature level: 1
+01-02 14:01:49.333  8685  8685 I Filament: FEngine feature level: 1
+01-02 14:02:31.053  8685  8685 I Racing  : Ready
