@@ -195,17 +195,17 @@ class KartPuppet(val rig: KartRig, private val number: Int) {
             val dz = rival.z - kart.z
             val bearing = atan2(dx * c - dz * s, dx * s + dz * c)
             if (abs(bearing) > 0.3f) {
-                wantYaw = bearing.coerceIn(-1.25f, 1.25f)
+                wantYaw = bearing.coerceIn(-1.2f, 1.2f)
                 mood.looking = wantYaw
             }
         }
-        if (mood.dizzy > 0.5f) gaze.force(0f, 0f) else gaze.update(wantYaw * (1f - 0.6f * mood.effort), wantPitch, mood.fear < 0.5f, seconds)
+        gaze.update(wantYaw * (1f - 0.6f * mood.effort), wantPitch, mood.fear < 0.5f && mood.dizzy < 0.5f, seconds)
         val size = eyeSize.step(1f + 0.32f * mood.fear + 0.07f * mood.joy - 0.05f * mood.effort, seconds).coerceIn(0.7f, 1.6f)
         // How far the upper lids come down, how they slant, and how far the lower lids come up.
-        val relaxed = 0.1f + 0.34f * mood.smug + 0.3f * mood.effort - 0.22f * mood.fear + 0.2f * mood.dizzy + 0.36f * mood.sad + 0.08f * mood.joy
+        val relaxed = 0.1f + 0.34f * mood.smug + 0.2f * mood.effort - 0.22f * mood.fear + 0.2f * mood.dizzy + 0.36f * mood.sad + 0.08f * mood.joy
         val down = maxOf(relaxed, gaze.shut, shiver * shiver)
         val slant = 0.34f * mood.effort + 0.2f * mood.smug - 0.3f * mood.sad - 0.26f * mood.worry
-        val up = maxOf(0.75f * mood.joy, 0.3f * mood.effort, 0.45f * mood.smug)
+        val up = maxOf(0.75f * mood.joy, 0.22f * mood.effort, 0.45f * mood.smug)
         for (k in 0..1) {
             val side = if (k == 0) 1f else -1f
             // Cross-eyed by nature. When dizzy, each eye rolls its own way.
@@ -230,7 +230,7 @@ class KartPuppet(val rig: KartRig, private val number: Int) {
         bones.put(teeth, local.clear().move(0f, (open - 1f).coerceAtLeast(0f) * 0.05f, 0f).scale(wide.coerceIn(0.6f, 1.3f), bite.coerceIn(0.15f, 2.6f), 1f))
         // The tongue hangs out and flaps back in the wind, like a dog's out of a car window.
         val fast = speedShare(kart)
-        val out = (0.55f + 0.5f * mood.joy + 0.6f * mood.dizzy + 0.3f * fast - 0.7f * mood.effort - 0.5f * mood.fear - 0.4f * mood.smug).coerceIn(0.12f, 1.5f)
+        val out = (0.2f + 0.5f * mood.joy + 0.8f * mood.dizzy + 0.65f * fast - 0.7f * mood.effort - 0.5f * mood.fear - 0.4f * mood.smug).coerceIn(0.12f, 1.5f)
         val flap = sin(clock * 21f) * 0.22f * fast
         bones.put(tongue[0], local.clear().turnX(fast * 0.55f + flap).turnZ(motion.pushLeft * 0.004f).scale(1f, out, 1f))
         bones.put(tongue[1], local.clear().turnX(fast * 0.7f + sin(clock * 21f - 1.2f) * 0.35f * fast))

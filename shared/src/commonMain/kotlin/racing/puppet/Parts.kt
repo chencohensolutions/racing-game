@@ -78,7 +78,7 @@ internal class Motion {
 /**
  * A pair of eyes that is alive: the pupils jump to what they look at and rest there, and the lids blink now and then.
  */
-internal class Gaze(seed: Int) {
+internal class Gaze(seed: Int, private val most: Float = 0.62f) {
     /** Where the pupils point, in radians: to the left, and up. */
     var yaw = 0f; private set
     var pitch = 0f; private set
@@ -103,7 +103,7 @@ internal class Gaze(seed: Int) {
             // People blink when they look somewhere else.
             if (moved && mayBlink && blink >= 1f && random.next() < 0.6f) blink = 0f
         }
-        yaw = ease(yaw, aimYaw.coerceIn(-1.25f, 1.25f), 30f, seconds)
+        yaw = ease(yaw, aimYaw.coerceIn(-most, most), 30f, seconds)
         pitch = ease(pitch, aimPitch.coerceIn(-0.6f, 0.6f), 30f, seconds)
         nextBlink -= seconds
         if (nextBlink <= 0f) {
@@ -115,14 +115,9 @@ internal class Gaze(seed: Int) {
         shut = if (blink < 1f) sin(PI * blink) else 0f
     }
 
-    /** Looks exactly there, now. For eyes that roll. */
-    fun force(toYaw: Float, toPitch: Float) {
-        yaw = toYaw; pitch = toPitch
-        aimYaw = toYaw; aimPitch = toPitch
-    }
-
+    /** A hit makes the eyes blink, but one that goes on and on does not hold them shut. */
     fun blinkNow() {
-        blink = 0f
+        if (blink >= 1f) blink = 0f
     }
 
     private companion object {

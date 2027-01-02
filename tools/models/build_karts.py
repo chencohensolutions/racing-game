@@ -163,7 +163,9 @@ def build_face(k, body):
     middle = V(0, -1.60, .52)
     k.add(ball((.34, .14, .13), 10).at(middle), INSIDE, GLASS, "mouth")
     k.pivots["mouth"] = middle
-    k.add(box((.24, .045, .05), bevel=.035, steps=2).at((0, -1.715, .60)), WHITE, GLASS, "teeth")
+    # Five teeth in a row that follows the round nose, so clenched teeth read as teeth and not as a plank.
+    for tooth in range(-2, 3):
+        k.add(box((.044, .04, .05), bevel=.022, steps=2).at((tooth * .097, -1.718 + .011 * tooth * tooth, .60)), WHITE, GLASS, "teeth")
     k.pivots["teeth"] = V(0, -1.70, .64)
     # A tongue that hangs out at one corner and flaps.
     joints = [V(.1, -1.66, .49), V(.11, -1.79, .43), V(.12, -1.82, .27)]
@@ -180,7 +182,7 @@ def build_wheel(k, name, side, y, r, trim, spring):
     to_x = turn(1, HALF)
 
     # Tyre, with lighter blocks in its tread so that turning shows.
-    shape = ring(r * .66, r * .36, around=32, across=10)
+    shape = ring(r * .66, r * .36, around=40, across=12)
     away = np.hypot(shape.p[:, 0], shape.p[:, 1])
     block = np.floor(np.arctan2(shape.p[:, 1], shape.p[:, 0]) / math.tau * 16 + 64.25) % 2
     shape.move(to_x).at(centre).paint(TYRE, RUBBER, tyre)

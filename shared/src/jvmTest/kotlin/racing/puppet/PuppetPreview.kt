@@ -2,6 +2,7 @@ package racing.puppet
 
 import racing.core.EventType
 import racing.core.Kart
+import racing.core.OffRoadRescue
 import racing.core.OutStage
 import racing.core.Race
 import racing.core.RaceSession
@@ -45,6 +46,11 @@ class PuppetPreview {
                 // Weaves hard, then a long boost, then a honk.
                 "drive" -> session.setPlayerInput(0, steer = if (racing < 0.8f) 0f else sin(racing * 1.7f).coerceIn(-0.9f, 0.9f), boost = racing > 3.2f && racing < 4.6f, honk = abs(racing - 5.2f) < 0.02f)
                 "drift" -> session.setPlayerInput(0, steer = if (racing < 2f) 0f else if (racing < 4.5f) 1f else -1f, boost = false)
+                // Shoved off the road after two seconds, and the whole way back.
+                "out" -> {
+                    session.setPlayerInput(0, steer = 0f, boost = false)
+                    if (abs(racing - 2f) < 0.5f / rate) OffRoadRescue.start(session.race.karts[0], session.race.track)
+                }
                 else -> session.setPlayerInput(0, steer = 0f, boost = false)
             }
             session.advance(1f / rate)

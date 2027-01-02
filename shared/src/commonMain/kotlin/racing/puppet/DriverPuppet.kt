@@ -151,7 +151,7 @@ internal class DriverPuppet(private val rig: KartRig, private val bones: Bones, 
         bones.put(head, local.clear().turnY(yaw).turnX(pitch).turnZ(tilt))
 
         // Eyes go first, the head follows.
-        if (dizzy > 0.5f) gaze.force(0f, 0f) else gaze.update((lookYaw - twist - headYaw.value).coerceIn(-0.9f, 0.9f) + left * 0.15f, -mood.fear * 0.25f, mood.fear < 0.5f, seconds)
+        gaze.update((lookYaw - twist - headYaw.value).coerceIn(-0.9f, 0.9f) + left * 0.15f, -mood.fear * 0.25f, mood.fear < 0.5f && dizzy < 0.5f, seconds)
         val size = eyeSize.step(1f + 0.3f * mood.fear + 0.06f * mood.joy - 0.04f * mood.effort, seconds).coerceIn(0.7f, 1.6f)
         val relaxed = 0.1f + 0.34f * mood.smug + 0.32f * mood.effort - 0.22f * mood.fear + 0.2f * dizzy + 0.38f * mood.sad + 0.3f * mood.joy
         val down = maxOf(relaxed, gaze.shut, smooth(no / 0.5f) * 0.9f)
