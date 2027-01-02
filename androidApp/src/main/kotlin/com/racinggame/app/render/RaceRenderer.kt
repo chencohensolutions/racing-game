@@ -152,6 +152,9 @@ class RaceRenderer(
             if (toLoad.isEmpty()) loaded = System.nanoTime()
             return
         }
+        // While the GPU still builds the shaders for the picture before, it gets no new one. The queue to it would
+        // fill up, and this thread, which also answers touches, would wait with it until Android calls the game stuck.
+        if (!game.ready && firstPictureIsInTheMaking()) return
         val seconds = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
         lastFrame = now
         val started = System.nanoTime()
@@ -170,21 +173,27 @@ class RaceRenderer(
         if (renderer.getFrameInfoHistory(frameInfo) > 0) stats.gpuTime(frameInfo[0].gpuFrameDuration)
         stats.cpuTime(System.nanoTime() - started)
         stats.drawn(now)
-        if (!game.ready) waitForFirstPicture()
+        if (!game.ready) {
+            framesSent++
+            firstPicture = engine.createFence()
+        }
     }
 
-    /** The first frames prepare shaders, which can take seconds. The race waits until the GPU has really drawn them. */
-    private fun waitForFirstPicture() {
-        framesSent++
-        if (framesSent < 3) return
-        val fence = firstPicture ?: engine.createFence().also { firstPicture = it }
-        if (fence.wait(Fence.Mode.FLUSH, 0) == Fence.FenceStatus.TIMEOUT_EXPIRED) return
+    /**
+     * The first frames prepare shaders, which can take seconds, or most of a minute on an emulator. Each one is sent alone,
+     * and the race waits until the GPU has really drawn the last of them. True while the one before is not done.
+     */
+    private fun firstPictureIsInTheMaking(): Boolean {
+        val fence = firstPicture ?: return false
+        if (fence.wait(Fence.Mode.FLUSH, 0) == Fence.FenceStatus.TIMEOUT_EXPIRED) return true
         engine.destroyFence(fence)
         firstPicture = null
+        if (framesSent < FIRST_PICTURES) return false
         game.ready = true
         // Loading is reading the models; the first pictures are where the GPU builds its shaders.
         val now = System.nanoTime()
         Log.i("Racing", "Ready: loading ${(loaded - made) / 1_000_000} ms, of which karts ${kartLoading / 1_000_000} ms, first pictures ${(now - loaded) / 1_000_000} ms")
+        return false
     }
 
     private fun moveEverything(seconds: Float) {
@@ -341,6 +350,9 @@ class RaceRenderer(
 
         /** Nanoseconds of loading on each screen refresh. */
         const val LOAD_FOR = 12_000_000L
+
+        /** So many pictures are drawn, one after the other, before the race may start. */
+        const val FIRST_PICTURES = 3
         val MIRROR_SCENERY = setOf(PropKind.HILL, PropKind.DONUT_ARCH)
         val WARM_UP_MIRROR = ScreenArea(0, 0, 64, 16)
     }
