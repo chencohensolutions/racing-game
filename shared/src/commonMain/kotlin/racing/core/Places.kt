@@ -82,19 +82,35 @@ internal object PlaceKinds {
 }
 
 /**
- * Names of shops, schools and so on from a tile of the Overture Maps "places" theme (CDLA-Permissive 2.0). It knows many
- * more of them than OpenStreetMap, but some are wrong or closed, so unsure ones are left out.
+ * Takes the names of shops, schools and so on out of a tile of the Overture Maps "places" theme (CDLA-Permissive 2.0). It knows
+ * many more of them than OpenStreetMap, but some are wrong or closed, so unsure ones are left out. Such a tile also has phone
+ * numbers, sources and so on, up to 50 MB of it, and about 1 in 100 bytes is of use here. The result is for [StreetMap.read]:
+ * a line for each place, with x and y in the tile, two categories and the name.
  */
-internal fun readPlaces(bytes: ByteArray, metres: (FloatArray) -> FloatArray): List<Place> =
-    readTile(bytes, setOf("place"))["place"].orEmpty().mapNotNull { shape ->
-        val name = shape.text("@name") ?: return@mapNotNull null
-        if ((shape.number("confidence") ?: 0f) < SURE) return@mapNotNull null
-        val at = shape.parts.firstOrNull()?.takeIf { it.size >= 2 && it[0] in 0f..4095.9f && it[1] in 0f..4095.9f } ?: return@mapNotNull null
+fun shortenPlaces(tile: TileBytes): ByteArray {
+    val lines = StringBuilder()
+    for (shape in readTile(tile, setOf("place"))["place"].orEmpty()) {
+        if ((shape.number("confidence") ?: 0f) < SURE) continue
+        val at = shape.parts.firstOrNull()?.takeIf { it.size >= 2 && it[0] in 0f..4095.9f && it[1] in 0f..4095.9f } ?: continue
         // For example {"primary":"pizza_restaurant","hierarchy":[...]}. The basic category only says "restaurant".
         val exact = shape.text("taxonomy")?.substringAfter("\"primary\":\"", "")?.substringBefore('"').orEmpty()
-        val place = metres(floatArrayOf(at[0], at[1]))
-        PlaceKinds.read(name, exact.ifEmpty { shape.text("basic_category").orEmpty() }, place[0], place[1])
-            ?: PlaceKinds.read(name, shape.text("basic_category").orEmpty(), place[0], place[1])
+        val basic = shape.text("basic_category").orEmpty()
+        val name = shape.text("@name") ?: continue
+        if (PlaceKinds.read(name, exact.ifEmpty { basic }, 0f, 0f) == null && PlaceKinds.read(name, basic, 0f, 0f) == null) continue
+        lines.append(at[0]).append('\t').append(at[1]).append('\t').append(clean(exact)).append('\t').append(clean(basic)).append('\t').append(clean(name)).append('\n')
     }
+    return lines.toString().encodeToByteArray()
+}
+
+private fun clean(text: String) = text.replace('\t', ' ').replace('\n', ' ')
+
+internal fun readPlaces(bytes: ByteArray, metres: (FloatArray) -> FloatArray, isNear: (Float, Float) -> Boolean): List<Place> = bytes.decodeToString().lineSequence().mapNotNull { line ->
+    val parts = line.split('\t')
+    if (parts.size != 5) return@mapNotNull null
+    val (x, y, exact, basic, name) = parts
+    val place = metres(floatArrayOf(x.toFloatOrNull() ?: return@mapNotNull null, y.toFloatOrNull() ?: return@mapNotNull null))
+    if (!isNear(place[0], place[1])) return@mapNotNull null
+    PlaceKinds.read(name, exact.ifEmpty { basic }, place[0], place[1]) ?: PlaceKinds.read(name, basic, place[0], place[1])
+}.toList()
 
 private const val SURE = 0.6f

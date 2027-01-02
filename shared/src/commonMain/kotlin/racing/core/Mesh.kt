@@ -99,7 +99,17 @@ internal class FloatList {
 
 internal class IntList {
     private var data = IntArray(4096)
-    private var size = 0
+    var size = 0; private set
+
+    operator fun get(i: Int): Int {
+        if (i !in 0 until size) throw IndexOutOfBoundsException()
+        return data[i]
+    }
+
+    fun add(a: Int, b: Int) {
+        if (size + 2 > data.size) data = data.copyOf(data.size * 2)
+        data[size++] = a; data[size++] = b
+    }
 
     /** A triangle. */
     fun add(a: Int, b: Int, c: Int) {

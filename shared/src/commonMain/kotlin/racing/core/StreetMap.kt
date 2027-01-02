@@ -82,7 +82,7 @@ class StreetMap(
 
         /**
          * Reads map tiles in the OpenMapTiles layout, as OpenFreeMap and others serve them.
-         * [places] are tiles of the same squares with more names of shops and so on, see [readPlaces].
+         * [places] are tiles of the same squares with more names of shops and so on, as [shortenPlaces] leaves them.
          * Throws [IllegalArgumentException] when one of them isn't a map.
          */
         fun read(tiles: Map<MapTile, ByteArray>, latitude: Double, longitude: Double, places: Map<MapTile, ByteArray> = emptyMap()): StreetMap {
@@ -94,9 +94,10 @@ class StreetMap(
             val greens = mutableListOf<FloatArray>()
             val rails = mutableListOf<FloatArray>()
             val found = mutableListOf<Place>()
+            val around = Nearby(60f)
             val numbers = mutableListOf<HouseNumber>()
             for ((tile, bytes) in tiles) {
-                val layers = readTile(bytes, setOf("transportation", "transportation_name", "building", "water", "poi", "housenumber") + GREENS.keys)
+                val layers = readTile(BytesInMemory(bytes), setOf("transportation", "transportation_name", "building", "water", "poi", "housenumber") + GREENS.keys)
                 val left = tile.x - column(longitude)
                 val top = tile.y - row(latitude)
                 fun metres(shape: FloatArray) = FloatArray(shape.size) { k ->
@@ -121,7 +122,7 @@ class StreetMap(
                 }
                 for (building in layers["building"].orEmpty()) {
                     // Drawn in more detail by other shapes at the same place.
-                    if (building.tags["hide_3d"] == true) continue
+                    if (building.isTrue("hide_3d")) continue
                     for (ring in building.parts) {
                         // Outlines go one way and courtyards the other.
                         if (ring.size < 6 || areaOf(ring) >= 0f) continue
@@ -157,8 +158,14 @@ class StreetMap(
                     named += PlaceKinds.read(poi.text("name") ?: continue, category, x, z) ?: continue
                 }
                 // The same shop is often there twice, a few metres apart.
-                val more = places[tile]?.let { readPlaces(it, ::metres) }.orEmpty()
-                for (new in named + more) if (isNear(new.x, new.z) && found.none { isSame(it, new) }) found += new
+                val more = places[tile]?.let { readPlaces(it, ::metres, ::isNear) }.orEmpty()
+                for (new in named + more) if (isNear(new.x, new.z)) {
+                    var isNew = true
+                    around.each(new.x, new.z, 60f) { if (isSame(found[it], new)) isNew = false }
+                    if (!isNew) continue
+                    around.add(found.size, new.x, new.z)
+                    found += new
+                }
             }
             return StreetMap(pieces.join(names), buildings, water, greens, rails, found, numbers)
         }
