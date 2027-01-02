@@ -54,6 +54,11 @@ class RaceRenderer(
     private val frameInfo = arrayOf(Renderer.FrameInfo())
     private var firstPicture: Fence? = null
 
+    /** For the log: when this renderer was made, when everything was loaded, and how long the karts took. */
+    private val made = System.nanoTime()
+    private var loaded = 0L
+    private var kartLoading = 0L
+
     init {
         Gltfio.init()
         Utils.init()
@@ -106,8 +111,10 @@ class RaceRenderer(
         if (layout.track.town != null) toLoad += { pointer = models.loadMany("ice_cream", 1, shadows = false, inMirror = false).first().root }
         val kartCount = game.race.karts.size
         for (i in 0 until kartCount) toLoad += {
+            val began = System.nanoTime()
             val rig = files.open("models/kart_$i.rig").bufferedReader().use { it.readText() }
             karts += KartView(engine, ground, models.loadKart("kart_$i"), rig, i)
+            kartLoading += System.nanoTime() - began
         }
         toLoad += { puffs = Puffs(ground, models.loadMany("puff", PUFFS, shadows = false)) }
         toLoad += { water = Puffs(ground, models.loadMany("drop", DROPS, shadows = false)) }
@@ -140,6 +147,7 @@ class RaceRenderer(
         if (toLoad.isNotEmpty()) {
             val began = System.nanoTime()
             while (toLoad.isNotEmpty() && System.nanoTime() - began < LOAD_FOR) toLoad.removeFirst()()
+            if (toLoad.isEmpty()) loaded = System.nanoTime()
             return
         }
         val seconds = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
@@ -172,7 +180,9 @@ class RaceRenderer(
         engine.destroyFence(fence)
         firstPicture = null
         game.ready = true
-        Log.i("Racing", "Ready")
+        // Loading is reading the models; the first pictures are where the GPU builds its shaders.
+        val now = System.nanoTime()
+        Log.i("Racing", "Ready: loading ${(loaded - made) / 1_000_000} ms, of which karts ${kartLoading / 1_000_000} ms, first pictures ${(now - loaded) / 1_000_000} ms")
     }
 
     private fun moveEverything(seconds: Float) {
