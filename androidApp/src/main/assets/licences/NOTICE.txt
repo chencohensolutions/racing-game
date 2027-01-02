@@ -10,6 +10,10 @@ Streets and buildings in "Race my streets": © OpenStreetMap contributors, Open 
 https://www.openstreetmap.org/copyright
 Served by OpenFreeMap (https://openfreemap.org) in the layout of © OpenMapTiles (https://www.openmaptiles.org).
 
+Names of shops, schools and other places there: Overture Maps Foundation (https://overturemaps.org),
+with data from Meta, Microsoft and others, Community Data License Agreement - Permissive - Version 2.0.
+https://cdla.dev/permissive-2-0/
+
 The full licence texts follow.
 
 Google Play services Nearby

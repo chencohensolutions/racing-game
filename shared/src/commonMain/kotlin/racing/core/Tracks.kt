@@ -10,7 +10,19 @@ enum class PropKind { TREE_GREEN, TREE_LIME, CLOUD, DONUT_ARCH, HILL, ICE_CREAM,
 class Prop(val kind: PropKind, val x: Float, val y: Float, val z: Float, val yaw: Float, val scale: Float)
 
 /** A track with everything around it. [city] is only there for a race through real streets. */
-class TrackLayout(val track: Track, val props: List<Prop>, val city: City? = null)
+class TrackLayout(val track: Track, val props: List<Prop>, val city: City? = null) {
+    /** The road and the ground around it. */
+    val ground: Mesh by lazy { if (city == null) TrackGeometry(track) else CityGround(track, city) }
+
+    /** The houses of a city. */
+    val blocks: List<CityBlock> by lazy { city?.let { CityGeometry(it).blocks }.orEmpty() }
+
+    /** Does the heavy work for [ground] and [blocks] now. Call it on a thread that doesn't draw. */
+    fun prepare() {
+        ground
+        blocks
+    }
+}
 
 object Tracks {
     private const val ARCH_SCALE = 1.5f

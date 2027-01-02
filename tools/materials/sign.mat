@@ -1,0 +1,22 @@
+// Signs with words on them. They glow a little, so they can be read in the shade too.
+material {
+    name : sign,
+    shadingModel : lit,
+    requires : [ uv0 ],
+    parameters : [ { type : sampler2d, name : words } ],
+    // The first row of an Android picture is its top, and uv0 starts there as well.
+    flipUV : false,
+    variantFilter : [ skinning, ssr, stereo ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 colour = texture(materialParams_words, getUV0()).rgb;
+        material.baseColor = vec4(colour, 1.0);
+        material.roughness = 0.7;
+        material.metallic = 0.0;
+        material.reflectance = 0.3;
+        material.emissive = vec4(colour * 0.3, 0.0);
+    }
+}

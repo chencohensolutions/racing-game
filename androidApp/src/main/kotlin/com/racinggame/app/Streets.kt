@@ -18,14 +18,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import racing.core.CityRoute
 import racing.core.CityTracks
+import racing.core.FilePart
 import racing.core.MapTile
 import racing.core.StreetMap
+import racing.core.TileArchive
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.zip.GZIPInputStream
 
 /**
  * Makes races from the real streets around this phone: finds out where it is, gets that piece of OpenStreetMap, and
@@ -87,7 +90,9 @@ class Streets(context: Context) {
 
     fun anotherRoute() {
         val ready = state as? State.Ready ?: return
-        state = State.Ready(ready.routes, (ready.shown + 1) % ready.routes.size)
+        val next = State.Ready(ready.routes, (ready.shown + 1) % ready.routes.size)
+        state = next
+        work.execute { next.route.layout.prepare() }
     }
 
     private fun isLocationOn(): Boolean {
@@ -137,7 +142,7 @@ class Streets(context: Context) {
         val latitude = location.latitude
         val longitude = location.longitude
         val tiles = StreetMap.tilesAround(latitude, longitude)
-        val known = tiles.all { isFresh(fileOf(it)) }
+        val known = tiles.all { isFresh(fileOf(it)) && isFresh(placesOf(it)) }
         state = if (known) State.Building else State.Downloading
         work.execute {
             val result = runCatching {
@@ -146,14 +151,15 @@ class Streets(context: Context) {
                     main.post { if (current == search) state = State.Building }
                 }
                 val map = try {
-                    StreetMap.read(tiles.associateWith { fileOf(it).readBytes() }, latitude, longitude)
+                    val places = tiles.filter { placesOf(it).exists() }.associateWith { placesOf(it).readBytes() }
+                    StreetMap.read(tiles.associateWith { fileOf(it).readBytes() }, latitude, longitude, places)
                 } catch (e: IllegalArgumentException) {
                     folder.deleteRecursively()
                     throw e
                 }
                 val routes = CityTracks.routes(map)
                 if (routes.isEmpty()) throw Problem("The streets here don't make a round trip. Try again in a place with more streets.")
-                routes.first().layout
+                routes.first().layout.prepare()
                 routes
             }
             main.post {
@@ -167,31 +173,70 @@ class Streets(context: Context) {
     }
 
     private fun fileOf(tile: MapTile) = File(folder, "${tile.x}_${tile.y}.pbf")
+    private fun placesOf(tile: MapTile) = File(folder, "${tile.x}_${tile.y}.places")
     private fun isFresh(file: File) = file.exists() && System.currentTimeMillis() - file.lastModified() < KEEP
 
     /** Gets the squares that are missing or old, and forgets other places. */
     private fun download(tiles: List<MapTile>) {
         folder.mkdirs()
-        val wanted = tiles.map(::fileOf).toSet()
+        val wanted = (tiles.map(::fileOf) + tiles.map(::placesOf)).toSet()
         folder.listFiles()?.forEach { if (it !in wanted) it.delete() }
+        if (tiles.any { !isFresh(fileOf(it)) }) downloadStreets(tiles)
+        // A race without shop names is still a race.
+        runCatching { downloadPlaces(tiles) }.onFailure { Log.w("Racing", "Places", it) }
+    }
+
+    private fun downloadStreets(tiles: List<MapTile>) {
         // The address of the tiles changes with each new edition of the map.
         val address = JSONObject(get(SERVER).decodeToString()).getJSONArray("tiles").getString(0)
         for (tile in tiles) {
             val file = fileOf(tile)
             if (isFresh(file)) continue
             val bytes = get(address.replace("{z}", "${StreetMap.ZOOM}").replace("{x}", "${tile.x}").replace("{y}", "${tile.y}"))
-            val part = File(folder, "part")
-            part.writeBytes(bytes)
-            if (!part.renameTo(file)) throw IOException("Can't save the map")
+            save(bytes, file)
         }
     }
 
-    private fun get(address: String): ByteArray {
+    private fun save(bytes: ByteArray, file: File) {
+        val part = File(folder, "part")
+        part.writeBytes(bytes)
+        if (!part.renameTo(file)) throw IOException("Can't save the map")
+    }
+
+    /** Names of shops, schools and so on. All of the world is in one huge file, so this asks only for the parts with these squares. */
+    private fun downloadPlaces(tiles: List<MapTile>) {
+        val missing = tiles.filter { !isFresh(placesOf(it)) }
+        if (missing.isEmpty()) return
+        // There is a new edition each month, and old ones disappear.
+        val editions = Regex("<Prefix>tiles/([0-9][^<]*)/</Prefix>").findAll(get("$PLACES?list-type=2&prefix=tiles/&delimiter=/").decodeToString())
+        val edition = editions.map { it.groupValues[1] }.maxOrNull() ?: throw IOException("No places")
+        fun read(part: FilePart): ByteArray {
+            if (part.length !in 1..MOST_BYTES) throw IOException("A part of ${part.length} bytes")
+            return get("${PLACES}tiles/$edition/places.pmtiles", part)
+        }
+        fun unpack(bytes: ByteArray) = if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) GZIPInputStream(bytes.inputStream()).use { it.readBytes() } else bytes
+        val archive = TileArchive.read(read(TileArchive.start))
+        val root = unpack(read(archive.root))
+        for (tile in missing) {
+            var step = archive.find(root, StreetMap.ZOOM, tile)
+            var depth = 0
+            while (step != null && !step.isTile && depth++ < 3) step = archive.find(unpack(read(step.part)), StreetMap.ZOOM, tile)
+            save(if (step?.isTile == true) unpack(read(step.part)) else ByteArray(0), placesOf(tile))
+        }
+    }
+
+    private fun get(address: String, part: FilePart? = null): ByteArray {
         val connection = URL(address).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
             connection.readTimeout = 20_000
             connection.setRequestProperty("User-Agent", "racing-game/$version (Android)")
+            if (part != null) {
+                connection.setRequestProperty("Range", "bytes=${part.offset}-${part.offset + part.length - 1}")
+                // Without this answer, the whole file would come.
+                if (connection.responseCode != 206) throw IOException("The places server said ${connection.responseCode}")
+                return connection.inputStream.use { it.readBytes() }
+            }
             // Open sea and the like.
             if (connection.responseCode == 204) return ByteArray(0)
             if (connection.responseCode != 200) throw IOException("The map server said ${connection.responseCode}")
@@ -206,6 +251,10 @@ class Streets(context: Context) {
 
         /** OpenStreetMap as vector tiles, free also for commercial use: https://openfreemap.org */
         private const val SERVER = "https://tiles.openfreemap.org/planet"
+
+        /** Shops, schools and so on from the Overture Maps Foundation, free also for commercial use: https://docs.overturemaps.org */
+        private const val PLACES = "https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/"
+        private const val MOST_BYTES = 20_000_000
 
         /** Milliseconds. */
         private const val RECENT = 120_000L

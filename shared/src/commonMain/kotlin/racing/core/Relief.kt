@@ -31,7 +31,7 @@ class Loop(override val at: Float, val radius: Float, val shift: Float) : Relief
  * than the real road there, and everything after the loop sits closer. Loops must come in pairs on straights with
  * opposite directions, so the real road closes too.
  */
-internal class TrackShape(private val track: Track, reliefs: List<Relief>, space: ((Float, Float) -> Float)? = null) {
+internal class TrackShape(private val track: Track, reliefs: List<Relief>) {
     private val n = track.count
     val x = FloatArray(n)
     val y = FloatArray(n)
@@ -84,15 +84,7 @@ internal class TrackShape(private val track: Track, reliefs: List<Relief>, space
                 val closed = track.halfWidth - LOOP_MARGIN
                 room = minOf(room, closed + maxOf(0f, away - 4f) * 0.32f)
             }
-            if (space != null) room = minOf(room, space(x[i], z[i]) - WALL_ROOM).coerceAtLeast(track.halfWidth)
             limit[i] = room
-        }
-        // Rails come closer bit by bit, so nobody runs into the end of one. Twice around, because the track is closed.
-        if (space != null) for (k in 0 until n * 2) {
-            val ahead = k % n
-            val back = n - 1 - ahead
-            limit[ahead] = minOf(limit[ahead], limit[track.wrap(ahead - 1)] + track.step * 0.32f)
-            limit[back] = minOf(limit[back], limit[track.wrap(back + 1)] + track.step * 0.32f)
         }
         gapX = moveX
         gapZ = moveZ
@@ -200,8 +192,5 @@ internal class TrackShape(private val track: Track, reliefs: List<Relief>, space
 
     private companion object {
         const val LOOP_MARGIN = 0.2f
-
-        /** From the middle of a kart at the rail to the wall behind that rail. */
-        const val WALL_ROOM = 2f
     }
 }

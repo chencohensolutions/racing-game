@@ -22,14 +22,14 @@ import com.google.android.filament.android.UiHelper
 import com.google.android.filament.gltfio.Gltfio
 import com.google.android.filament.utils.KTX1Loader
 import com.google.android.filament.utils.Utils
+import com.racinggame.app.R
 import com.racinggame.app.RaceGame
 import com.racinggame.app.ScreenArea
-import racing.core.CityGeometry
 import racing.core.EventType
 import racing.core.Prop
 import racing.core.PropKind
 import racing.core.RaceSession
-import racing.core.TrackGeometry
+import kotlin.math.sin
 
 /**
  * Draws the race with Filament. It also drives the clock: every screen refresh moves the race and draws it.
@@ -77,8 +77,9 @@ class RaceRenderer(
     private val files = context.assets
     private val light = KTX1Loader.createIndirectLight(engine, files.readBuffer("environment/sky_ibl.ktx"))
     private val sky = KTX1Loader.createSkybox(engine, files.readBuffer("environment/sky_skybox.ktx"))
-    private val track = TrackMesh(engine, scene, files, layout.city.let { if (it == null) TrackGeometry(layout.track) else TrackGeometry(layout.track, CITY_GROUND, it) })
+    private val track = TrackMesh(engine, scene, files, layout.ground)
     private val city = layout.city?.let { CityMesh(engine, scene, files) }
+    private val signs = layout.city?.let { SignMesh(engine, scene, files, context.resources.getFont(R.font.rubik)) }
     private val models = Models(engine, scene, files, track.toys)
     private val mirror = RearMirror(engine, scene, colours, layout.track)
     private val ground = Ground(engine.transformManager, layout.track)
@@ -86,6 +87,10 @@ class RaceRenderer(
     private lateinit var puffs: Puffs
     private lateinit var juice: Puffs
     private lateinit var weapons: WeaponsView
+
+    private var pointer = 0
+    private val pointerPlace = Transform()
+    private var clock = 0f
 
     /** Loading, in small steps. One is done on each screen refresh, so a slow phone still answers touches meanwhile. */
     private val toLoad = ArrayDeque<() -> Unit>()
@@ -95,7 +100,9 @@ class RaceRenderer(
         setUpLight()
         setUpView()
         for ((kind, props) in layout.props.groupBy { it.kind }) toLoad += { placeScenery(kind, props) }
-        layout.city?.let { shape -> CityGeometry(shape).blocks.chunked(BLOCKS_AT_ONCE).forEach { some -> toLoad += { for (block in some) city?.add(block) } } }
+        layout.blocks.chunked(BLOCKS_AT_ONCE).forEach { some -> toLoad += { for (block in some) city?.add(block) } }
+        layout.city?.let { shape -> signs?.pages(shape.boards)?.forEach { page -> toLoad += { signs.add(page) } } }
+        if (layout.track.town != null) toLoad += { pointer = models.loadMany("ice_cream", 1, shadows = false, inMirror = false).first().root }
         val kartCount = game.race.karts.size
         for (i in 0 until kartCount) toLoad += { karts += KartView(engine.transformManager, ground, models.load("kart_$i"), i) }
         toLoad += { puffs = Puffs(ground, models.loadMany("puff", PUFFS, shadows = false)) }
@@ -173,7 +180,18 @@ class RaceRenderer(
         puffs.update(session.race.karts, session.poses, seconds)
         juice.fade(seconds)
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
+        showNextGate(seconds)
         chase.update(game.playerKart, session.poses[game.player], seconds)
+    }
+
+    /** A giant ice cream turns over the next checkpoint and points at it. */
+    private fun showNextGate(seconds: Float) {
+        val town = layout.track.town ?: return
+        clock += seconds
+        val at = town.gates[town.nextGate(game.playerKart)]
+        val transforms = engine.transformManager
+        val size = if (game.playerKart.finished || game.screen != RaceGame.Screen.RACE) 0.001f else POINTER_SIZE
+        transforms.setTransform(transforms.getInstance(pointer), pointerPlace.set(layout.track.x[at], POINTER_HEIGHT + sin(clock * 3f) * 0.8f, layout.track.z[at], yaw = clock * 1.5f, scaleX = size))
     }
 
     private fun onEvent(type: EventType, kart: Int) {
@@ -246,6 +264,7 @@ class RaceRenderer(
         models.destroy()
         track.destroy()
         city?.destroy()
+        signs?.destroy()
         light.indirectLight?.let { engine.destroyIndirectLight(it) }
         light.cubemap?.let { engine.destroyTexture(it) }
         sky.skybox?.let { engine.destroySkybox(it) }
@@ -290,7 +309,8 @@ class RaceRenderer(
 
     private companion object {
         const val PUFFS = 64
-        const val CITY_GROUND = 1100f
+        const val POINTER_SIZE = 2.6f
+        const val POINTER_HEIGHT = 10f
         const val BLOCKS_AT_ONCE = 8
         val MIRROR_SCENERY = setOf(PropKind.HILL, PropKind.DONUT_ARCH)
         val WARM_UP_MIRROR = ScreenArea(0, 0, 64, 16)

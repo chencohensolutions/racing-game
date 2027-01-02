@@ -19,6 +19,8 @@ import racing.core.Race
 import racing.core.RaceSession
 import racing.core.TrackLayout
 import racing.core.Tracks
+import racing.core.wrapAngle
+import kotlin.math.atan2
 import kotlin.math.ceil
 
 /** A rectangle in pixels from the top left corner of the screen. */
@@ -71,6 +73,13 @@ class RaceGame(context: Context) {
 
     /** The real street the player is on, in a race through real streets. */
     var street by mutableStateOf(""); private set
+
+    /** In open streets: the last checkpoint, the direction of the next one (left is positive), and whether the player needs help. */
+    var gate by mutableIntStateOf(0); private set
+    var arrow by mutableFloatStateOf(0f); private set
+    var lost by mutableStateOf(false); private set
+    var mayGoBack by mutableStateOf(false); private set
+    var mapTick by mutableIntStateOf(0); private set
     var progressTick by mutableIntStateOf(0); private set
     var paused by mutableStateOf(false); private set
     var results by mutableStateOf<List<RaceResult>?>(null); private set
@@ -99,6 +108,13 @@ class RaceGame(context: Context) {
 
     fun useItem() {
         useItem = true
+    }
+
+    /** Back to the lap after a wrong turn. */
+    fun goBack() {
+        race.takeBack(playerKart)
+        mayGoBack = false
+        lost = false
     }
 
     fun pause() {
@@ -156,6 +172,9 @@ class RaceGame(context: Context) {
         finishedFor = 0f
         banner = ""
         street = ""
+        lost = false
+        mayGoBack = false
+        gate = 0
     }
 
     /** Called once for every drawn frame. Returns how far time moved, which is 0 while paused. */
@@ -201,6 +220,7 @@ class RaceGame(context: Context) {
                 EventType.LAP -> if (kart == player) {
                     showBanner(if (race.lapOf(playerKart) == race.laps) "Last lap!" else "Lap ${race.lapOf(playerKart)}", 1.5f)
                 }
+                EventType.CHECKPOINT -> if (kart == player && banner.isEmpty()) showBanner("Checkpoint!", 0.7f)
                 EventType.HONK -> if (kart == player && banner.isEmpty()) showBanner("HONK!", 0.6f)
                 EventType.KNOCKOUT -> if (kart == player) showBanner("Bye, ${Racers.all[events.kart(i + 1)].name}!", 1.4f)
                 EventType.BIG_AIR -> if (kart == player) showBanner("Big air!", 0.9f)
@@ -225,7 +245,17 @@ class RaceGame(context: Context) {
         }
         place = playerKart.place
         lap = race.lapOf(playerKart)
-        street = layout.city?.streetAt(playerKart.sample).orEmpty()
+        layout.track.town?.let { town ->
+            val kart = playerKart
+            street = town.nameAt(kart.x, kart.z, kart.yaw).orEmpty()
+            gate = if (kart.passed < 0) 0 else kart.passed % town.gates.size
+            val isLost = !kart.finished && race.phase == Phase.RACING && !kart.isOut && race.time > 4f
+            lost = isLost && (kart.astray || kart.lostFor > 2f)
+            mayGoBack = isLost && kart.lostFor > 3f
+            val at = town.gates[town.nextGate(kart)]
+            arrow = wrapAngle(atan2(layout.track.x[at] - kart.x, layout.track.z[at] - kart.z) - kart.yaw)
+            if (frames % 2 == 0) mapTick++
+        }
         item = playerKart.item
         itemUses = playerKart.itemUses
         punchReady = playerKart.punchWait <= 0f

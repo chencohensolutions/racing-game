@@ -8,7 +8,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** A round trip over real streets, smooth enough to race on. Positions are in game metres, a few metres apart. */
-internal class StreetRoute(val points: FloatArray, val names: List<String?>)
+internal class StreetRoute(val points: FloatArray, val names: List<String?>, val score: Float = 0f)
 
 /**
  * Looks for round trips over the streets around 0, 0. It draws circles through the start, follows the streets along
@@ -28,6 +28,7 @@ internal class StreetRouteFinder(map: StreetMap, private val scale: Float, priva
         z = FloatArray(count)
         links = Array(count) { mutableListOf() }
         for (street in map.streets) {
+            if (street.isFast) continue
             x[street.from] = street.x1; z[street.from] = street.z1
             x[street.to] = street.x2; z[street.to] = street.z2
             val length = distance(street.from, street.to)
@@ -71,7 +72,8 @@ internal class StreetRouteFinder(map: StreetMap, private val scale: Float, priva
             val length = trip.indices.sumOf { distance(trip[it], trip[(it + 1) % trip.size]).toDouble() }.toFloat() * scale
             if (length !in SHORTEST * 0.9f..LONGEST * 1.15f) return@repeat
             val route = smooth(trip) ?: return@repeat
-            found += score(route, length) to route
+            val score = score(route, length)
+            found += score to StreetRoute(route.points, route.names, score)
         }
         return found.sortedBy { it.first }.map { it.second }
     }

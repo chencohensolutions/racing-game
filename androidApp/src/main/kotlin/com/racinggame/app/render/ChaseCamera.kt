@@ -21,6 +21,8 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
     private var clock = 0f
     private var loop = 0f
     private var lift = 0f
+    private var floor = 0f
+    private var space = BEHIND
     private val eye = FloatArray(16)
     private val target = FloatArray(16)
     private var started = false
@@ -38,6 +40,8 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
             started = true
             yaw = pose.yaw
             lift = 0f
+            floor = 0f
+            space = BEHIND
         }
         clock += seconds
         if (kart.finished) yaw = wrapAngle(yaw + seconds * 0.7f)
@@ -60,8 +64,23 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
         // In a loop the road ahead is above, so look up along it.
         loop = ease(loop, if (track.isLoop(pose.sample)) 1f else 0f, 5f, seconds)
         val ahead = AHEAD
-        val behind = BEHIND + (BEHIND_IN_LOOP - BEHIND) * loop
+        var behind = BEHIND + (BEHIND_IN_LOOP - BEHIND) * loop
         val up = UP + (UP_IN_LOOP - UP) * loop
+        track.town?.let { town ->
+            // The view follows ramps softly, and comes closer when a house is in the way.
+            floor = ease(floor, track.rampAt(pose.x, pose.z, pose.sample), 6f, seconds)
+            var free = CLOSEST
+            while (free < behind && !town.isInHouse(pose.x - s * (free + 1f), pose.z - c * (free + 1f))) free += 1f
+            space = if (free < space) ease(space, free, 14f, seconds) else ease(space, free, 3f, seconds)
+            behind = minOf(behind, space)
+            val higher = (BEHIND - behind) * 0.25f
+            camera.lookAt(
+                (pose.x - s * behind + c * wobble).toDouble(), (up + higher + lift + floor + wobble).toDouble(), (pose.z - c * behind - s * wobble).toDouble(),
+                (pose.x + s * ahead).toDouble(), (LOOK_UP + lift + floor).toDouble(), (pose.z + c * ahead).toDouble(),
+                0.0, 1.0, 0.0,
+            )
+            return
+        }
         track.toWorld(pose.x - s * behind + c * wobble, up + lift + wobble, pose.z - c * behind - s * wobble, pose.sample, eye)
         track.toWorld(pose.x + s * ahead, LOOK_UP - loop * 0.6f + lift, pose.z + c * ahead, pose.sample, target)
         camera.lookAt(
@@ -75,6 +94,9 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
         const val FIELD = 60f
         const val FIELD_BOOST = 66f
         const val BEHIND = 10.5f
+
+        /** How close the camera can come in a narrow place. */
+        const val CLOSEST = 3.5f
         const val UP = 5.2f
         const val BEHIND_IN_LOOP = 8.5f
         const val UP_IN_LOOP = 4.3f

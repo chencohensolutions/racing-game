@@ -16,8 +16,8 @@ class Track(
     val halfWidth: Float,
     spacing: Float = 2f,
     reliefs: List<Relief> = emptyList(),
-    /** Free ground around a place, in metres, where walls stand close to the road. Not for tracks with a [Loop]. */
-    space: ((x: Float, z: Float) -> Float)? = null,
+    /** With a town, the track is only a line through open streets, and its [reliefs] are ramps on the road. Not for tracks with a [Loop]. */
+    val town: Town? = null,
 ) {
     val count: Int
     val length: Float
@@ -69,7 +69,7 @@ class Track(
             dirX[i] = dx / d
             dirZ[i] = dz / d
         }
-        shape = TrackShape(this, reliefs, space)
+        shape = TrackShape(this, reliefs)
     }
 
     fun wrap(index: Int): Int = ((index % count) + count) % count
@@ -108,12 +108,12 @@ class Track(
     val middleZ: Float get() = (shape.z.min() + shape.z.max()) / 2
 
     /** How far from the centre line a kart can go here. */
-    fun limit(i: Int): Float = shape.limit[i]
+    fun limit(i: Int): Float = if (town == null) shape.limit[i] else ANYWHERE
 
     fun isLoop(i: Int): Boolean = shape.looping[i]
 
     /** True where there is open grass beside the road, without rails. */
-    fun isOpen(i: Int): Boolean = shape.limit[i] >= halfWidth + GRASS_WIDTH
+    fun isOpen(i: Int): Boolean = town != null || shape.limit[i] >= halfWidth + GRASS_WIDTH
 
     /** Metres up for each metre ahead, at a point near sample [i]. */
     fun slopeAt(px: Float, pz: Float, i: Int): Float {
@@ -126,7 +126,26 @@ class Track(
      * Where a place on the flat plan is on the real road. [height] is above the road surface, and [hint] is a sample close by.
      * Fills [out] with a 4x4 matrix, column by column: how directions on the plan turn, and the real place.
      */
-    fun toWorld(px: Float, height: Float, pz: Float, hint: Int, out: FloatArray) = shape.toWorld(px, height, pz, hint, out)
+    fun toWorld(px: Float, height: Float, pz: Float, hint: Int, out: FloatArray) {
+        if (town == null || rampAt(px, pz, hint) > 0f) return shape.toWorld(px, height, pz, hint, out)
+        // A town is as flat as its plan.
+        for (k in out.indices) out[k] = if (k % 5 == 0) 1f else 0f
+        out[12] = px
+        out[13] = height
+        out[14] = pz
+    }
+
+    /** In a town: how high a ramp lifts the road at a place, or 0 beside it. */
+    fun rampAt(px: Float, pz: Float, hint: Int): Float {
+        if (town == null) return 0f
+        val i = nearest(px, pz, hint)
+        if (abs(offsetAt(px, pz, i)) > RAMP_HALF) return 0f
+        val t = ((px - x[i]) * dirX[i] + (pz - z[i]) * dirZ[i]) / step
+        // Far past the last sample is another part of the town.
+        if (abs(t) > 1.5f) return 0f
+        val j = wrap(if (t < 0f) i - 1 else i + 1)
+        return shape.y[i] + (shape.y[j] - shape.y[i]) * minOf(1f, abs(t))
+    }
 
     /** How sharply the track turns around sample [i], in radians per metre. Left is positive. */
     fun curvature(i: Int): Float {
@@ -149,6 +168,10 @@ class Track(
 
         /** Grass a kart can drive on beside the road. */
         const val GRASS_WIDTH = 9f
+
+        /** Ramps in a town leave room to drive past. */
+        const val RAMP_HALF = 5.2f
+        private const val ANYWHERE = 10_000f
 
         private const val FINE_STEPS = 64
         private const val SEARCH = 12

@@ -221,6 +221,10 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         melon.yaw = wrapAngle(melon.yaw + wrapAngle(melonAim(melon) - melon.yaw) * minOf(1f, 7f * dt))
         melon.x += sin(melon.yaw) * melon.speed * dt
         melon.z += cos(melon.yaw) * melon.speed * dt
+        if (track.town?.hitsWall(melon.x, melon.z, MELON_SIZE) == true) {
+            melon.active = false
+            return
+        }
         for (kart in race.karts) {
             if (!canBeHit(kart) || (kart.id == melon.owner && melon.age < 1f)) continue
             val catching = kart.punchWait > PUNCH_COOLDOWN - CATCH_SECONDS && kart.caughtFrom < 0 && kart.id != melon.owner
@@ -264,9 +268,18 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
     private fun melonAim(melon: Melon): Float {
         val track = race.track
         val ahead = track.wrap(melon.sample + if (melon.backwards) -5 else 5)
-        val offset = track.offsetAt(melon.x, melon.z, melon.sample).coerceIn(-track.halfWidth * 0.9f, track.halfWidth * 0.9f)
+        val beside = track.offsetAt(melon.x, melon.z, melon.sample)
+        val offset = beside.coerceIn(-track.halfWidth * 0.9f, track.halfWidth * 0.9f)
         var goalX = track.x[ahead] + track.dirZ[ahead] * offset
         var goalZ = track.z[ahead] - track.dirX[ahead] * offset
+        if (track.town != null) {
+            // Fired into a side street, it rolls straight on.
+            val away = wrapAngle(kotlin.math.atan2(goalX - melon.x, goalZ - melon.z) - melon.yaw)
+            if (abs(beside) > track.halfWidth * 1.6f || abs(away) > 1f) {
+                goalX = melon.x + sin(melon.yaw) * 10f
+                goalZ = melon.z + cos(melon.yaw) * 10f
+            }
+        }
         var nearest = MELON_SIGHT * MELON_SIGHT
         for (kart in race.karts) {
             if (kart.id == melon.owner || !canBeHit(kart)) continue
@@ -334,6 +347,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         /** A punch catches a watermelon that arrives this soon after it. */
         private const val CATCH_SECONDS = 0.9f
         private const val BACK_SPEED = 20f
+        private const val MELON_SIZE = 0.6f
         private const val MELON_SIGHT = 22f
         private const val PUDDLE_REACH = 2.3f
         private val BOX_OFFSETS = floatArrayOf(-0.66f, -0.22f, 0.22f, 0.66f).toList()

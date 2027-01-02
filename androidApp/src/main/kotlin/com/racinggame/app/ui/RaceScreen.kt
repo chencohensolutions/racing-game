@@ -126,6 +126,11 @@ private fun Hud(game: RaceGame) {
             Title(ordinal(game.place), 26.sp, Modifier.padding(bottom = 10.dp, start = 2.dp))
         }
         Title("Lap ${game.lap} of ${game.race.laps}", 21.sp, Modifier.align(Alignment.TopStart).padding(top = 70.dp))
+        game.layout.track.town?.let { town ->
+            Title("🏁 ${game.gate} of ${town.gates.size}", 16.sp, Modifier.align(Alignment.TopStart).padding(top = 98.dp))
+            StreetMapView(game, town, Modifier.align(Alignment.TopStart).padding(top = 124.dp).size(112.dp))
+            if (game.lost) WayBack(game, Modifier.align(Alignment.TopCenter).padding(top = 128.dp))
+        }
         ProgressStrip(game, Modifier.align(Alignment.TopCenter))
         if (game.street.isNotEmpty()) PuffyBox(Modifier.align(Alignment.TopCenter).padding(top = 34.dp), Ink.blue, 12.dp, PaddingValues(14.dp, 3.dp)) {
             Words(game.street, 16.sp, colour = Ink.cream)
