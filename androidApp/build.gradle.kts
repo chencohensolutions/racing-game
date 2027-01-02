@@ -13,7 +13,7 @@ android {
         targetSdk = 36
         // A push to main is released as this version, or as the one after the latest release when that is higher.
         // The code is major * 1000 + minor.
-        versionName = providers.gradleProperty("versionName").getOrElse("0.29")
+        versionName = providers.gradleProperty("versionName").getOrElse("0.31")
         versionCode = versionName!!.split(".").let { (major, minor) -> major.toInt() * 1000 + minor.toInt() }
         // Phones. Add x86_64 with -PwithEmulator to run on an emulator.
         ndk {
