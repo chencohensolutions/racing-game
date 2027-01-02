@@ -471,6 +471,9 @@ class KartStats {
     /** Gifts used. */
     var gifts = 0; internal set
 
+    /** Arrow signs crashed into. */
+    var signs = 0; internal set
+
     internal fun sync(s: StateStream) {
         honks = s.int(honks)
         wallHits = s.int(wallHits)
@@ -483,6 +486,7 @@ class KartStats {
         fights = s.int(fights)
         fightsWon = s.int(fightsWon)
         gifts = s.int(gifts)
+        signs = s.int(signs)
     }
 }
 

@@ -1,12 +1,15 @@
 package racing.core
 
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -143,6 +146,45 @@ class CityTest {
         val race = Race(routes.first().layout.track, kartCount = 1, seed = 5)
         while (race.phase == Phase.COUNTDOWN) race.step()
         return race
+    }
+
+    @Test
+    fun arrowSignsFenceTheTurnsAndBreak() {
+        val race = alone()
+        val track = race.track
+        val town = assertNotNull(track.town)
+        val signs = race.signs.all
+        assertTrue(signs.size >= 6, "Only ${signs.size} signs")
+        println("Signs in the test town: ${signs.size}, on a lap of ${track.length} m")
+        for (sign in signs) {
+            // Beside the road, on its outside, and not in a house.
+            val off = track.offsetAt(sign.x, sign.z, sign.sample)
+            assertTrue(abs(off) > track.halfWidth, "A sign on the road, at $off")
+            assertFalse(town.hitsWall(sign.x, sign.z, 1f))
+            assertTrue(sign.stands)
+        }
+        // A fence is several boards that point the same way.
+        assertTrue(signs.zipWithNext().any { (a, b) -> a.pointsLeft == b.pointsLeft && abs(a.x - b.x) + abs(a.z - b.z) < 12f })
+        // Into it: it breaks, flies the kart's way, costs a little speed, and a new one stands there later.
+        val kart = race.karts[0]
+        val sign = signs.first()
+        kart.x = sign.x - sin(sign.yaw + PI_F) * 4f
+        kart.z = sign.z - cos(sign.yaw + PI_F) * 4f
+        kart.yaw = wrapAngle(sign.yaw + PI_F)
+        KartPhysics.follow(kart, track)
+        KartPhysics.setSpeed(kart, 25f)
+        var broke = false
+        repeat(40) {
+            race.step()
+            if ((0 until race.events.size).any { race.events.type(it) == EventType.SIGN_BROKEN }) broke = true
+            race.events.clear()
+        }
+        assertTrue(broke)
+        assertFalse(sign.stands)
+        assertTrue(kart.stats.signs >= 1)
+        assertTrue(sign.flyX * sin(kart.yaw) + sign.flyZ * cos(kart.yaw) > 10f)
+        repeat(60 * 6) { race.step(); race.events.clear() }
+        assertTrue(sign.stands, "No new sign was put up")
     }
 
     @Test

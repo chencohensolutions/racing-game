@@ -470,10 +470,15 @@ def bubble():
     ball((0, 0, 0), 1, (1, 1, 1), detail=12)
 
 
-def arrow():
-    # Painted on the road, pointing the way of the race: two flat strokes that meet at the tip.
-    for side in (-1, 1):
-        box((side * .55, .35, 0), (.95, .22, .02), YELLOW, rot=(0, 0, math.atan2(1.3, side * 1.1)), bevel=.015, steps=2)
+def sign(left):
+    # A board on two posts, as a fence around the outside of a turn. Three arrows on its front (-Y) show the way.
+    way = -1 if left else 1
+    for x in (-1.1, 1.1):
+        can((x, .03, .6), .07, 1.2, WHITE, bevel=.02, sides=8)
+    box((0, 0, 1.62), (1.5, .05, .48), YELLOW, bevel=.04, steps=2)
+    for middle in (-.85, 0, .85):
+        for up in (-1, 1):
+            box((middle + way * .04, -.06, 1.62 + up * .18), (.3, .025, .075), TYRE, rot=(0, way * up * math.pi / 4, 0), bevel=.01, steps=1)
 
 
 def line():
@@ -534,7 +539,7 @@ def gifts(icons):
                         ("trampoline", trampoline), ("bubble", soap), ("tuba", tuba), ("glasses", glasses), ("remote", remote),
                         ("rod", rod), ("potion", potion), ("jack", jack), ("tornado", tornado), ("dog", dog)):
         gift("gift_" + name, build, icons)
-    for name, build in (("heart", heart), ("bubble", bubble), ("line", line), ("arrow", arrow)):
+    for name, build in (("heart", heart), ("bubble", bubble), ("line", line), ("sign_left", lambda: sign(True)), ("sign_right", lambda: sign(False))):
         gift(name, build, None)
     old_gift("plunger", icons)
     old_gift("toilet", icons)

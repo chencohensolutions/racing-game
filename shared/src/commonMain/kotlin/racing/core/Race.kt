@@ -22,6 +22,7 @@ class Race(
     val events = RaceEvents()
     val weapons = Weapons(this, seed)
     val gifts = Gifts(this, seed)
+    val signs = Signs(this)
     private val fights = Fights(this, seed)
 
     var phase = Phase.COUNTDOWN; private set
@@ -96,6 +97,7 @@ class Race(
         fights.step(dt)
         weapons.step(dt)
         gifts.step(dt)
+        signs.step(dt)
         knockOutShovedKarts()
         updatePlaces()
         if (phase == Phase.RACING && players.any { it } && playersFinished()) phase = Phase.FINISHED
@@ -136,6 +138,7 @@ class Race(
         weapons.sync(s)
         fights.sync(s)
         gifts.sync(s)
+        signs.sync(s)
         for (i in order.indices) order[i] = karts[s.byte(order[i].id)]
     }
 

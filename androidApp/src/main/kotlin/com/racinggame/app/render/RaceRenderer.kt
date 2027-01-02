@@ -93,7 +93,7 @@ class RaceRenderer(
     private lateinit var water: Puffs
     private lateinit var weapons: WeaponsView
     private lateinit var gifts: GiftsView
-    private var arrows: RoadArrows? = null
+    private var fences: SignsView? = null
 
     private var pointer = 0
     private val pointerPlace = Transform()
@@ -122,7 +122,7 @@ class RaceRenderer(
         toLoad += { water = Puffs(ground, models.loadMany("drop", DROPS, shadows = false)) }
         toLoad += { weapons = WeaponsView(ground, models, game.race.weapons, kartCount) }
         toLoad += { gifts = GiftsView(ground, models, game.race) }
-        if (layout.track.town != null) toLoad += { arrows = RoadArrows(ground, models) }
+        if (game.race.signs.all.isNotEmpty()) toLoad += { fences = SignsView(ground, models, game.race.signs) }
 
         game.onEvent = ::onEvent
         game.ready = false
@@ -216,7 +216,7 @@ class RaceRenderer(
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
         gifts.update(session.race, session.poses, seconds, game.player, chase.x, chase.z)
         showNextGate(seconds)
-        arrows?.update(layout.track, game.playerKart, seconds, shown = !game.playerKart.finished && game.screen == RaceGame.Screen.RACE)
+        fences?.update(session.race.signs, seconds)
         chase.update(game.playerKart, session.poses[game.player], seconds)
     }
 
@@ -236,6 +236,7 @@ class RaceRenderer(
         puffs.burst(type, game.session.poses[kart])
         if (type == EventType.SPLASH) water.spray(game.session.poses[kart], 16)
         if (kart != game.player) return
+        if (type == EventType.SIGN_BROKEN) chase.bump()
         when (type) {
             EventType.WALL_HIT, EventType.BUMP, EventType.SWIRL, EventType.PUNCH_HIT, EventType.STUCK, EventType.SPLASH, EventType.KNOCKOUT, EventType.OUT -> {
                 chase.bump()

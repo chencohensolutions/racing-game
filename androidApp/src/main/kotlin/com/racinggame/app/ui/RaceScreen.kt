@@ -145,9 +145,6 @@ private fun Hud(game: RaceGame) {
             }
         }
         DriveButtons(game, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
-        MoreGifts(game, Modifier.align(Alignment.BottomEnd).padding(end = 226.dp, bottom = 157.dp))
-        // Held, it stops the kart, and then rolls it back: for a missed checkpoint or a wall in front of the nose.
-        RoundButton("BRAKE", Ink.blue, 70.dp, 15.sp, Modifier.align(Alignment.BottomEnd).padding(end = 232.dp, bottom = 14.dp), Ink.cream) { game.brake = it }
     }
 }
 
