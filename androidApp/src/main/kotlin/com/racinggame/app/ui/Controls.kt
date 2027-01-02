@@ -152,7 +152,7 @@ internal fun DriveButtons(game: RaceGame, modifier: Modifier) {
         val (text, colour) = when (game.item) {
             Item.NONE -> "🎁" to Ink.faded
             Item.PLUNGER -> "$PLUNGER${game.itemUses}" to Ink.green
-            Item.GREASE -> "🛢${game.itemUses}" to Ink.blue
+            Item.TOILET -> "🚽${game.itemUses}" to Ink.blue
         }
         RoundButton(
             if (game.holdsPlunger) "THROW" else text, if (game.holdsPlunger) Ink.green else colour, 74.dp, if (game.holdsPlunger) 17.sp else 22.sp,

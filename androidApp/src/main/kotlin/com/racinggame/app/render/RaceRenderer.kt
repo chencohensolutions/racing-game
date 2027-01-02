@@ -85,11 +85,13 @@ class RaceRenderer(
     private val ground = Ground(engine.transformManager, layout.track)
     private var karts = emptyList<KartView>()
     private lateinit var puffs: Puffs
+    private lateinit var water: Puffs
     private lateinit var weapons: WeaponsView
 
     private var pointer = 0
     private val pointerPlace = Transform()
     private var clock = 0f
+    private var dripping = 0
 
     /** Loading, in small steps. A few are done on each screen refresh, so a slow phone still answers touches meanwhile. */
     private val toLoad = ArrayDeque<() -> Unit>()
@@ -105,6 +107,7 @@ class RaceRenderer(
         val kartCount = game.race.karts.size
         for (i in 0 until kartCount) toLoad += { karts += KartView(engine.transformManager, ground, models.load("kart_$i"), i) }
         toLoad += { puffs = Puffs(ground, models.loadMany("puff", PUFFS, shadows = false)) }
+        toLoad += { water = Puffs(ground, models.loadMany("drop", DROPS, shadows = false)) }
         toLoad += { weapons = WeaponsView(ground, models, game.race.weapons, kartCount) }
 
         game.onEvent = ::onEvent
@@ -177,6 +180,8 @@ class RaceRenderer(
         }
         for (i in karts.indices) if (i < session.race.karts.size) karts[i].update(session.race.karts[i], session.poses[i], seconds) else karts[i].hide()
         puffs.update(session.race.karts, session.poses, seconds)
+        water.fade(seconds)
+        for (kart in session.race.karts) if (kart.wetness > 0f && ++dripping % 5 == 0) water.spray(session.poses[kart.id], 1)
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
         showNextGate(seconds)
         chase.update(game.playerKart, session.poses[game.player], seconds)
@@ -195,9 +200,10 @@ class RaceRenderer(
     private fun onEvent(type: EventType, kart: Int) {
         if (kart < 0) return
         puffs.burst(type, game.session.poses[kart])
+        if (type == EventType.SPLASH) water.spray(game.session.poses[kart], 16)
         if (kart != game.player) return
         when (type) {
-            EventType.WALL_HIT, EventType.BUMP, EventType.SWIRL, EventType.PUNCH_HIT, EventType.STUCK, EventType.SLIP, EventType.KNOCKOUT, EventType.OUT -> {
+            EventType.WALL_HIT, EventType.BUMP, EventType.SWIRL, EventType.PUNCH_HIT, EventType.STUCK, EventType.SPLASH, EventType.KNOCKOUT, EventType.OUT -> {
                 chase.bump()
                 surfaceView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
@@ -306,6 +312,7 @@ class RaceRenderer(
 
     private companion object {
         const val PUFFS = 64
+        const val DROPS = 48
         const val POINTER_SIZE = 2.6f
         const val POINTER_HEIGHT = 10f
         const val BLOCKS_AT_ONCE = 8

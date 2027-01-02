@@ -57,11 +57,11 @@ internal class KartView(private val transforms: TransformManager, private val gr
         if (wasHigh && kart.height <= 0.02f) landing = 1f
         wasHigh = kart.height > 0.15f
         landing = ease(landing, 0f, 7f, seconds)
-        val squash = landing * 0.3f * sin(landing * HALF_TURN)
+        val squash = landing * 0.12f * sin(landing * HALF_TURN)
         ground.place(
             root,
             matrix.set(
-                pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw, pitch = pose.pitch * cos(pose.yaw - kart.roadYaw),
+                pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw, pitch = pose.pitch, roll = pose.roll,
                 scaleX = 1f + squash - stretch * 0.4f,
                 scaleY = 1f - squash - stretch * 0.4f,
                 scaleZ = 1f + squash + stretch,
@@ -72,27 +72,25 @@ internal class KartView(private val transforms: TransformManager, private val gr
         val upsideDown = (1f - cos(roll)) / 2f
         flip.set(0f, upsideDown * roofHeight(kart) + abs(sin(roll)) * 0.6f, 0f, roll = roll)
 
-        // The body leans out of a turn, the driver leans into it, and both jiggle with the engine.
-        val rough = if (kart.onGrass && !kart.isOut) 4f else 1f
-        val jiggle = if (kart.isOut) 0f else sin(clock * 31f) * 0.012f * rough * (1.2f - speedShare * 0.5f)
-        val lean = -kart.steer * 0.1f * speedShare
-        val nose = if (kart.boosting) -0.09f else 0f
-        place(body, 0f, jiggle, 0f, nose, lean)
+        // The springs move the whole kart. The engine shakes the body a little, and the driver leans into the turn.
+        val jiggle = if (kart.isOut) 0f else sin(clock * 31f) * 0.008f * (1.2f - speedShare * 0.5f)
+        place(body, 0f, jiggle, 0f, 0f, 0f)
         if (kart.isOut && kart.outStage != OutStage.FLYING) {
             moveDriverOnFoot(kart)
         } else {
             val nod = sin(clock * 9f) * 0.03f * speedShare
             val whirl = if (kart.swirling || kart.sliding) sin(clock * 17f) * 0.3f else 0f
-            place(driver, -kart.steer * 0.05f, jiggle * 2f, -kart.steer * 0.35f, nod + nose, kart.steer * 0.2f * speedShare + whirl)
+            place(driver, -kart.steer * 0.05f, jiggle * 2f, -kart.steer * 0.35f, nod - pose.pitch * 0.6f, kart.steer * 0.2f * speedShare - pose.roll * 0.8f + whirl)
         }
-        updateEyes(kart, jiggle, nose, lean, seconds)
+        updateEyes(kart, jiggle, seconds)
 
         // Wheels keep spinning in the air, which looks silly when the kart is on its roof.
         val rolling = if (kart.isOut) maxOf(0f, 22f * (1f - kart.outProgress) * upsideDown) else kart.speed
         frontSpin = turn(frontSpin, rolling * seconds / FRONT_RADIUS)
         backSpin = turn(backSpin, rolling * seconds / BACK_RADIUS * if (kart.boosting) 1.5f else 1f)
-        for (wheel in frontWheels) place(wheel, 0f, 0f, -kart.steer * 0.5f, frontSpin, 0f)
-        for (wheel in backWheels) place(wheel, 0f, 0f, 0f, backSpin, 0f)
+        // Each wheel stays on the ground under it, as far as its spring reaches.
+        for (k in 0..1) place(frontWheels[k], 0f, pose.wheels[k], -kart.steer * 0.5f, frontSpin, 0f)
+        for (k in 0..1) place(backWheels[k], 0f, pose.wheels[k + 2], 0f, backSpin, 0f)
     }
 
     /** The driver's head holds the kart up, until the driver is out. */
@@ -152,7 +150,7 @@ internal class KartView(private val transforms: TransformManager, private val gr
         transforms.setTransform(transforms.getInstance(driver.entity), m)
     }
 
-    private fun updateEyes(kart: Kart, jiggle: Float, nose: Float, lean: Float, seconds: Float) {
+    private fun updateEyes(kart: Kart, jiggle: Float, seconds: Float) {
         val wantedSize = if (kart.face == Face.SHOCKED || kart.outStage == OutStage.FLYING) 1.45f else 1f
         val blink = (clock + number * 0.9f) % 3.4f < 0.11f
         val wantedOpen = when {
@@ -166,10 +164,9 @@ internal class KartView(private val transforms: TransformManager, private val gr
         setFlipped(
             eyes,
             matrix.set(
-                eyes.x, eyes.y + jiggle + abs(nose), eyes.z,
+                eyes.x, eyes.y + jiggle, eyes.z,
                 yaw = -kart.steer * 0.12f,
-                pitch = nose,
-                roll = lean + if (dizzy) sin(clock * 14f) * 0.35f else 0f,
+                roll = if (dizzy) sin(clock * 14f) * 0.35f else 0f,
                 scaleX = eyeSize, scaleY = eyeSize * eyeOpen, scaleZ = eyeSize,
             ),
         )

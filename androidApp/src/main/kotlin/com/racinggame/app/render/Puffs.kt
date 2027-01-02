@@ -33,7 +33,11 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
         fade(seconds)
     }
 
-    private fun fade(seconds: Float) {
+    /** Water from a toilet, and then drops from the wet kart. */
+    fun spray(pose: KartPose, many: Int) = repeat(many) { add(pose, 0f, 0f, 0.3f, if (many > 1) 10f else 3f, up = if (many > 1) 5f else 1.5f) }
+
+    /** Moves what is in the air. */
+    fun fade(seconds: Float) {
         for (puff in puffs) {
             if (puff.age >= puff.life) continue
             puff.age += seconds
@@ -83,7 +87,7 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
     }
 
     /** [side] and [ahead] are metres from the middle of the kart. */
-    private fun add(pose: KartPose, side: Float, ahead: Float, size: Float, spread: Float) {
+    private fun add(pose: KartPose, side: Float, ahead: Float, size: Float, spread: Float, up: Float = 0f) {
         val puff = puffs[next]
         next = (next + 1) % puffs.size
         val s = sin(pose.yaw)
@@ -93,7 +97,7 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
         puff.y = pose.y + 0.35f
         puff.z = pose.z - s * side + c * ahead
         puff.speedX = (random.next() - 0.5f) * spread
-        puff.speedY = 0.8f + random.next() * 1.2f
+        puff.speedY = 0.8f + random.next() * (1.2f + up)
         puff.speedZ = (random.next() - 0.5f) * spread
         puff.size = size * (0.75f + random.next() * 0.5f)
         puff.life = 0.45f + random.next() * 0.3f

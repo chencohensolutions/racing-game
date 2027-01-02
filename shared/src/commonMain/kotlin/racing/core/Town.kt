@@ -22,7 +22,8 @@ class Town internal constructor(
 ) {
     private val streetGrid = Grid(16f, streets.size, { i, reach ->
         val s = streets[i]
-        reach(minOf(s.x1, s.x2) - s.halfWidth, minOf(s.z1, s.z2) - s.halfWidth, maxOf(s.x1, s.x2) + s.halfWidth, maxOf(s.z1, s.z2) + s.halfWidth)
+        val wide = s.halfWidth + BESIDE
+        reach(minOf(s.x1, s.x2) - wide, minOf(s.z1, s.z2) - wide, maxOf(s.x1, s.x2) + wide, maxOf(s.z1, s.z2) + wide)
     })
     private val wallGrid = Grid(12f, walls.size, { i, reach ->
         val w = walls[i]
@@ -80,6 +81,19 @@ class Town internal constructor(
             if (distanceToLine(px, pz, s.x1, s.z1, s.x2, s.z2) > s.halfWidth + beside) continue
             val off = abs(offLine(i, yaw))
             if (off < closest) { closest = off; best = i }
+        }
+        return best
+    }
+
+    /** Metres from a place to the edge of the closest street. Below 0 on a street, and large where none is near. */
+    internal fun edgeAt(px: Float, pz: Float): Float {
+        var best = BESIDE
+        val cell = streetGrid.cellAt(px, pz)
+        if (cell < 0) return best
+        for (k in streetGrid.starts[cell] until streetGrid.starts[cell + 1]) {
+            val s = streets[streetGrid.things[k]]
+            best = minOf(best, distanceToLine(px, pz, s.x1, s.z1, s.x2, s.z2) - s.halfWidth)
+            if (best < -1f) return best
         }
         return best
     }
@@ -181,6 +195,9 @@ class Town internal constructor(
     }
 
     companion object {
+        /** How far beside a street it is still found. */
+        private const val BESIDE = 5f
+
         /** From the middle of a kart to its outside. */
         internal const val KART_SIZE = 1.5f
 
@@ -253,8 +270,10 @@ internal object TownDriving {
             now = 0f
         }
         // Along the ramp, the change is part of the slope. A sudden drop is a fall.
-        if (before - now > STEP_UP) kart.height += before - now
-        else if (now - before > 0.3f) kart.height = maxOf(0f, kart.height - (now - before))
+        if (before - now > STEP_UP || now - before > 0.3f) {
+            kart.body += before - now
+            for (w in kart.wheelGround.indices) kart.wheelGround[w] += before - now
+        }
         kart.floor = now
     }
 
@@ -347,8 +366,7 @@ internal object TownDriving {
         kart.travelled = minOf(distance, travelled)
         kart.furthest = travelled
         kart.lostFor = 0f
-        kart.height = 1.2f
-        kart.riseSpeed = 0f
+        Chassis.rest(kart, above = 1.2f)
         kart.drift = 0
         kart.swirl = 0f
         kart.recovering = false

@@ -71,6 +71,9 @@ class RaceGame(context: Context) {
     var punchReady by mutableStateOf(true); private set
     var banner by mutableStateOf(""); private set
 
+    /** Water on the screen, from 1 to 0. */
+    var wetness by mutableFloatStateOf(0f); private set
+
     /** The real street the player is on, in a race through real streets. */
     var street by mutableStateOf(""); private set
 
@@ -94,6 +97,7 @@ class RaceGame(context: Context) {
     /** Hears every race event once, just before it is forgotten. */
     var onEvent: ((EventType, Int) -> Unit)? = null
 
+    private val rumble = Rumble(context)
     private var bannerTime = 0f
     private var finishedFor = 0f
     private var frames = 0
@@ -226,7 +230,7 @@ class RaceGame(context: Context) {
                 EventType.BIG_AIR -> if (kart == player) showBanner("Big air!", 0.9f)
                 EventType.STUCK -> if (kart == player) showBanner("Plunged!", 0.9f)
                 EventType.CATCH -> if (kart == player) showBanner("Caught it!", 0.9f)
-                EventType.SLIP -> if (kart == player) showBanner("Grease!", 0.9f)
+                EventType.SPLASH -> if (kart == player) showBanner("Flushed!", 0.9f)
                 EventType.PUNCH_HIT -> if (kart == player) showBanner("Ouch!", 0.7f)
                 EventType.SWIRL -> if (kart == player) showBanner("Wheee!", 0.9f)
                 EventType.OUT -> if (kart == player) showBanner("Shoved off!", 1.4f)
@@ -256,6 +260,8 @@ class RaceGame(context: Context) {
             arrow = wrapAngle(atan2(layout.track.x[at] - kart.x, layout.track.z[at] - kart.z) - kart.yaw)
             if (frames % 2 == 0) mapTick++
         }
+        if (race.phase == Phase.RACING && !playerKart.finished) rumble.update(playerKart, seconds)
+        wetness = playerKart.wetness
         item = playerKart.item
         itemUses = playerKart.itemUses
         punchReady = playerKart.punchWait <= 0f

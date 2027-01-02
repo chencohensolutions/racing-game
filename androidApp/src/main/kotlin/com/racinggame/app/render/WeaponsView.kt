@@ -11,7 +11,7 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Gift boxes, plungers on ropes, grease and boxing gloves on springs. */
+/** Gift boxes, plungers on ropes, toilets and boxing gloves on springs. */
 internal class WeaponsView(private val ground: Ground, models: Models, weapons: Weapons, kartCount: Int) {
     private fun Models.roots(name: String, count: Int, shadows: Boolean = true) = loadMany(name, count, shadows).map { it.root }.toIntArray()
 
@@ -19,7 +19,7 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
     private val plungers = models.roots("plunger", weapons.plungers.size)
     private val held = models.roots("plunger", kartCount)
     private val ropes = models.roots("rope", ROPES * PIECES, shadows = false)
-    private val puddles = models.roots("puddle", weapons.puddles.size, shadows = false)
+    private val toilets = models.roots("toilet", weapons.toilets.size)
     private val gloves = models.roots("glove", kartCount)
     private val arms = models.roots("arm", kartCount, shadows = false)
     private val boxSize = FloatArray(boxes.size)
@@ -43,14 +43,21 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
                 ground.place(plungers[i], matrix.set(plunger.x, FLIGHT, plunger.z, yaw = plunger.yaw + wobble, pitch = wobble * 0.6f, roll = plunger.age * 9f, scaleX = SIZE), plunger.sample)
             }
         }
-        for (i in puddles.indices) {
-            val puddle = weapons.puddles[i]
-            if (!puddle.active) ground.hide(puddles[i])
+        for (i in toilets.indices) {
+            val toilet = weapons.toilets[i]
+            if (!toilet.active) ground.hide(toilets[i])
             else {
-                val left = Weapons.PUDDLE_SECONDS - puddle.age
-                val size = minOf(1f, puddle.age * 5f, left).coerceAtLeast(0.05f) * 1.15f
-                // Each puddle lies at its own height, so two of them never flicker where they overlap.
-                ground.place(puddles[i], matrix.set(puddle.x, Track.ROAD_HEIGHT + 0.01f + i * 0.004f, puddle.z, yaw = i * 1.1f, scaleX = size), puddle.sample)
+                val facing = atan2(ground.track.dirX[toilet.sample], ground.track.dirZ[toilet.sample]) + PI.toFloat()
+                val broken = toilet.brokenFor
+                // Waddles on the road, looking at whoever comes. After a hit it flies up and turns over.
+                val step = sin(toilet.age * 9f + i)
+                val size = minOf(1f, toilet.age * 5f, Weapons.TOILET_SECONDS - toilet.age, (1.3f - broken) * 4f).coerceAtLeast(0.05f) * 1.15f
+                val up = if (broken > 0f) 11f * broken - 9f * broken * broken else kotlin.math.abs(step) * 0.12f
+                ground.place(
+                    toilets[i],
+                    matrix.set(toilet.x, Track.ROAD_HEIGHT + maxOf(0f, up), toilet.z, yaw = facing + broken * 5f, pitch = broken * 9f, roll = if (broken > 0f) 0f else step * 0.13f, scaleX = size),
+                    toilet.sample,
+                )
             }
         }
         for (i in held.indices) {
@@ -60,7 +67,7 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
                 val pose = poses[i]
                 val to = poses[karts[i].pulledBy]
                 val yaw = atan2(pose.x - to.x, pose.z - to.z)
-                val shake = sin(clock * 38f) * 0.06f
+                val shake = sin(clock * 38f) * 0.02f
                 ground.place(held[i], matrix.set(pose.x - sin(yaw) * STUCK_AT, pose.y + 1f, pose.z - cos(yaw) * STUCK_AT, yaw = yaw + shake, pitch = shake, scaleX = SIZE), pose.sample)
             } else if (karts[i].caughtFrom >= 0) {
                 // Held up over the driver's head, ready to throw.
@@ -72,7 +79,7 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
         var rope = 0
         for (i in karts.indices) if (karts[i].isPulled && !karts[i].isOut && rope < ROPES) {
             val end = poses[i]
-            drawRope(rope++, poses[karts[i].pulledBy], end.x, end.y + 1f, end.z, STUCK_AT + LENGTH, end.sample, tight = true)
+            drawRope(rope++, poses[karts[i].pulledBy], end.x, end.y + 1f, end.z, STUCK_AT + LENGTH - INSIDE, end.sample, tight = true)
         }
         for (plunger in weapons.plungers) if (plunger.active && rope < ROPES) drawRope(rope++, poses[plunger.owner], plunger.x, FLIGHT, plunger.z, LENGTH, plunger.sample, tight = false)
         for (k in rope * PIECES until ropes.size) ground.hide(ropes[k])
@@ -136,7 +143,10 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
 
         /** From the middle of a kart to the plunger on it, and to the start of a rope. */
         const val STUCK_AT = 1.9f
-        const val NOSE = 1.7f
+        const val NOSE = 1.2f
+
+        /** So far a tight rope goes into the stick, so that no gap shows when the plunger shakes. */
+        const val INSIDE = 0.4f
         const val FLIGHT = Track.ROAD_HEIGHT + 1.1f
         const val ROPES = 8
 

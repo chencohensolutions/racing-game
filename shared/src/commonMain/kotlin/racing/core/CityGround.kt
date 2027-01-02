@@ -292,7 +292,7 @@ class CityGround private constructor(mesh: Mesh) : Mesh by mesh {
         private const val ROAD_Y = Track.ROAD_HEIGHT
         private const val PAINT_Y = ROAD_Y + 0.04f
         private const val RAMP_Y = ROAD_Y + 0.08f
-        private const val KERB_Y = 0.24f
+        internal const val KERB_Y = 0.24f
         private val FIELD = floatArrayOf(0.5f, 0.56f, 0.2f)
         private val GREEN = floatArrayOf(0.13f, 0.5f, 0.05f)
         private val PAVEMENT = floatArrayOf(0.72f, 0.58f, 0.42f)

@@ -8,7 +8,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** What a gift box can hold. */
-enum class Item(val uses: Int) { NONE(0), PLUNGER(2), GREASE(2) }
+enum class Item(val uses: Int) { NONE(0), PLUNGER(2), TOILET(2) }
 
 /** A gift box on the road. After somebody takes it, a new one appears in the same place a little later. */
 class GiftBox(val x: Float, val z: Float, val sample: Int) {
@@ -46,14 +46,20 @@ class Plunger {
     }
 }
 
-/** A puddle of grease. */
-class Puddle {
+/** A toilet that walks on the road. Whoever hits it gets wet. */
+class Toilet {
     var active = false; internal set
     var x = 0f; internal set
     var z = 0f; internal set
     var age = 0f; internal set
     var sample = 0; internal set
+
+    /** Seconds since somebody drove into it, or 0. */
+    var brokenFor = 0f; internal set
     internal var owner = -1
+
+    /** 1 when it walks to the left of the road, -1 to the right. */
+    internal var side = 1
 
     internal fun sync(s: StateStream) {
         active = s.flag(active)
@@ -61,19 +67,21 @@ class Puddle {
         x = s.float(x)
         z = s.float(z)
         age = s.float(age)
+        brokenFor = s.float(brokenFor)
+        side = s.byte(side)
         owner = s.byte(owner)
         sample = s.int(sample)
     }
 }
 
-/** Gift boxes, plungers, grease and boxing gloves. Everything has a fixed number of places, so a race creates no garbage. */
+/** Gift boxes, plungers, toilets and boxing gloves. Everything has a fixed number of places, so a race creates no garbage. */
 class Weapons internal constructor(private val race: Race, seed: Int) {
     val boxes: List<GiftBox>
     val plungers: List<Plunger> = List(16) { Plunger() }
-    val puddles: List<Puddle> = List(20) { Puddle() }
+    val toilets: List<Toilet> = List(20) { Toilet() }
     private val random = GameRandom(seed * 17 + 5)
     private var nextPlunger = 0
-    private var nextPuddle = 0
+    private var nextToilet = 0
 
     init {
         val track = race.track
@@ -90,14 +98,14 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
     internal fun sync(s: StateStream) {
         random.sync(s)
         nextPlunger = s.byte(nextPlunger)
-        nextPuddle = s.byte(nextPuddle)
+        nextToilet = s.byte(nextToilet)
         for (box in boxes) {
             // Most boxes are there, so one byte is enough for them.
             val gone = s.flag(!box.isThere)
             box.wait = if (gone) s.float(box.wait) else 0f
         }
         for (plunger in plungers) plunger.sync(s)
-        for (puddle in puddles) puddle.sync(s)
+        for (toilet in toilets) toilet.sync(s)
     }
 
     internal fun step(dt: Float) {
@@ -113,7 +121,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         for (box in boxes) if (!box.isThere) box.wait -= dt
         for (plunger in plungers) if (plunger.active) fly(plunger, dt)
         for (kart in race.karts) pull(kart, dt)
-        for (puddle in puddles) if (puddle.active) wait(puddle, dt)
+        for (toilet in toilets) if (toilet.active) wander(toilet, dt)
     }
 
     /** The kart beside [kart] that a punch would hit, or null. */
@@ -164,7 +172,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         if (kart.itemUses <= 0) return
         when (kart.item) {
             Item.PLUNGER -> fire(kart, backwards = false)
-            Item.GREASE -> drop(kart)
+            Item.TOILET -> drop(kart)
             Item.NONE -> return
         }
         if (--kart.itemUses == 0) kart.item = Item.NONE
@@ -186,15 +194,17 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
     }
 
     private fun drop(kart: Kart) {
-        val puddle = puddles[nextPuddle]
-        nextPuddle = (nextPuddle + 1) % puddles.size
-        puddle.active = true
-        puddle.age = 0f
-        puddle.owner = kart.id
-        puddle.sample = kart.sample
-        puddle.x = kart.x - sin(kart.yaw) * 3f
-        puddle.z = kart.z - cos(kart.yaw) * 3f
-        race.events.add(EventType.GREASE, kart.id)
+        val toilet = toilets[nextToilet]
+        nextToilet = (nextToilet + 1) % toilets.size
+        toilet.active = true
+        toilet.age = 0f
+        toilet.brokenFor = 0f
+        toilet.side = if (kart.id % 2 == 0) 1 else -1
+        toilet.owner = kart.id
+        toilet.sample = kart.sample
+        toilet.x = kart.x - sin(kart.yaw) * 3f
+        toilet.z = kart.z - cos(kart.yaw) * 3f
+        race.events.add(EventType.DROP, kart.id)
     }
 
     private fun pickUp(kart: Kart) {
@@ -202,9 +212,9 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         for (box in boxes) {
             if (!box.isThere || distanceSquared(kart, box.x, box.z) > BOX_REACH * BOX_REACH) continue
             box.wait = BOX_RETURNS_AFTER
-            // Leaders get more grease, and karts at the back more plungers.
+            // Leaders get more toilets, and karts at the back more plungers.
             val back = (kart.place - 1f) / maxOf(1, race.karts.size - 1)
-            kart.item = if (random.next() < 0.35f + 0.4f * back) Item.PLUNGER else Item.GREASE
+            kart.item = if (random.next() < 0.35f + 0.4f * back) Item.PLUNGER else Item.TOILET
             kart.itemUses = kart.item.uses
             race.events.add(EventType.PICK_UP, kart.id)
             return
@@ -227,7 +237,15 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         if (kart.pulled <= 0f || arrived || far > ROPE_LONGEST * ROPE_LONGEST || kart.isOut || owner.isOut || kart.safe > 0f) {
             kart.pulled = 0f
             race.events.add(EventType.UNSTUCK, kart.id)
-        } else if (kart.pullsForward) owner.pulling = 0.1f
+            return
+        }
+        // The rope pulls at the back of one kart, and at the front of the other.
+        val length = kotlin.math.sqrt(far).coerceAtLeast(1f)
+        kart.spin -= besideNose(kart, owner.x, owner.z) / length * ROPE_TURNS * dt
+        kart.noseSpeed += ROPE_LIFTS * dt
+        if (!kart.pullsForward) return
+        owner.pulling = 0.1f
+        owner.spin += besideNose(owner, kart.x, kart.z) / length * ROPE_TURNS * dt
     }
 
     private fun fly(plunger: Plunger, dt: Float) {
@@ -315,22 +333,44 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         return kotlin.math.atan2(goalX - plunger.x, goalZ - plunger.z)
     }
 
-    private fun wait(puddle: Puddle, dt: Float) {
-        puddle.age += dt
-        if (puddle.age > PUDDLE_SECONDS) {
-            puddle.active = false
+    /** It walks from side to side on the road, until somebody drives into it. */
+    private fun wander(toilet: Toilet, dt: Float) {
+        toilet.age += dt
+        if (toilet.brokenFor > 0f) {
+            toilet.brokenFor += dt
+            if (toilet.brokenFor > BROKEN_SECONDS) toilet.active = false
             return
         }
+        if (toilet.age > TOILET_SECONDS) {
+            toilet.active = false
+            return
+        }
+        val track = race.track
+        val offset = track.offsetAt(toilet.x, toilet.z, toilet.sample)
+        // Dropped in a side street or on the grass, it stays there.
+        if (abs(offset) < track.halfWidth) {
+            if (offset * toilet.side > track.halfWidth * 0.7f) toilet.side = -toilet.side
+            toilet.x += track.dirZ[toilet.sample] * toilet.side * TOILET_WALKS * dt
+            toilet.z -= track.dirX[toilet.sample] * toilet.side * TOILET_WALKS * dt
+        }
         for (kart in race.karts) {
-            if (!canBeHit(kart) || kart.height > 0.3f || kart.swirling) continue
-            if (kart.id == puddle.owner && puddle.age < 2f) continue
-            if (distanceSquared(kart, puddle.x, puddle.z) > PUDDLE_REACH * PUDDLE_REACH) continue
-            // Only the grip goes, never the speed.
-            if (kart.greased > -KartRules.GREASE_REST) continue
-            kart.greased = GREASE_SECONDS
-            kart.show(Face.SHOCKED, GREASE_SECONDS)
-            if (kart.id != puddle.owner) race.karts[puddle.owner].stats.weaponHits++
-            race.events.add(EventType.SLIP, kart.id)
+            if (!canBeHit(kart) || kart.height > 1.2f || kart.wet > -KartRules.DRY_REST) continue
+            if (kart.id == toilet.owner && toilet.age < 2f) continue
+            if (distanceSquared(kart, toilet.x, toilet.z) > TOILET_REACH * TOILET_REACH) continue
+            toilet.brokenFor = dt
+            kart.wet = KartRules.WET_SECONDS
+            kart.vx *= TOILET_KEEPS
+            kart.vz *= TOILET_KEEPS
+            // The wheels jump over it, on the side that it was hit with, and it turns the kart.
+            val beside = besideNose(kart, toilet.x, toilet.z).coerceIn(-1f, 1f)
+            if (kart.height <= 0.1f) kart.riseSpeed = 3f
+            kart.noseSpeed += 2.6f
+            kart.rollSpeed += beside * 3f
+            kart.spin += beside * 1.5f
+            kart.show(Face.SHOCKED, KartRules.WET_SECONDS)
+            if (kart.id != toilet.owner) race.karts[toilet.owner].stats.weaponHits++
+            race.events.add(EventType.SPLASH, kart.id)
+            return
         }
     }
 
@@ -347,8 +387,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
     companion object {
         const val PUNCH_SECONDS = 0.45f
         const val PUNCH_COOLDOWN = 1.3f
-        const val PUDDLE_SECONDS = 25f
-        private const val GREASE_SECONDS = 1f
+        const val TOILET_SECONDS = 25f
         private const val PUNCH_REACH = 5.5f
         private const val PUNCH_ALONG = 3.4f
         private const val PUNCH_POWER = 11f
@@ -365,6 +404,8 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         internal const val PULL_REST = 1.5f
         private const val ROPE_SHORTEST = 4.5f
         private const val ROPE_LONGEST = 75f
+        private const val ROPE_TURNS = 14f
+        private const val ROPE_LIFTS = 8f
         private const val CATCH_REACH = 4f
         private const val WARN_SECONDS = 0.85f
 
@@ -373,7 +414,10 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         private const val BACK_SPEED = 20f
         private const val PLUNGER_SIZE = 0.6f
         private const val PLUNGER_SIGHT = 22f
-        private const val PUDDLE_REACH = 2.3f
+        private const val TOILET_REACH = 2.2f
+        private const val TOILET_WALKS = 1.6f
+        private const val TOILET_KEEPS = 0.8f
+        private const val BROKEN_SECONDS = 1.3f
         private val BOX_OFFSETS = floatArrayOf(-0.66f, -0.22f, 0.22f, 0.66f).toList()
 
         internal fun alongNose(kart: Kart, x: Float, z: Float): Float = (x - kart.x) * sin(kart.yaw) + (z - kart.z) * cos(kart.yaw)

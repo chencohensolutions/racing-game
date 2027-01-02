@@ -13,7 +13,6 @@ internal object OffRoadRescue {
         val side = sign(track.offsetAt(kart.x, kart.z, i))
         enter(kart, OutStage.FLYING)
         kart.outSide = if (side < 0f) -1 else 1
-        kart.riseSpeed = 11f
         kart.vx = kart.vx * 0.45f + track.dirZ[i] * side * 9f
         kart.vz = kart.vz * 0.45f - track.dirX[i] * side * 9f
         kart.drift = 0
@@ -25,6 +24,10 @@ internal object OffRoadRescue {
         kart.recovering = false
         kart.spin = 0f
         kart.steer = 0f
+        val body = kart.body
+        Chassis.rest(kart)
+        kart.height = maxOf(0f, body - kart.ground)
+        kart.riseSpeed = 11f
         kart.show(Face.DIZZY, OutStage.FLYING.seconds + OutStage.CLIMBING.seconds)
     }
 
@@ -49,6 +52,7 @@ internal object OffRoadRescue {
         KartPhysics.follow(kart, track)
         kart.slope = if (track.town == null) track.slopeAt(kart.x, kart.z, kart.sample) else 0f
         kart.tilt = atan(kart.slope)
+        kart.body = kart.height + kart.ground
         kart.speed = 0f
         if (kart.outProgress < 1f) return
         when (kart.outStage) {
@@ -121,6 +125,7 @@ internal object OffRoadRescue {
         kart.ground = Track.ROAD_HEIGHT
         kart.safe = KartRules.SAFE_SECONDS
         KartPhysics.setSpeed(kart, 28f)
+        Chassis.rest(kart)
         // A full bar, so the kart can fight its way back.
         kart.boostMeter = 1f
     }

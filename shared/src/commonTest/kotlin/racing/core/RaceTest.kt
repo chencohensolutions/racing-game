@@ -135,10 +135,11 @@ class RaceTest {
         race.inputs[0].set(0f, boost = false, honk = true)
         race.step()
         assertEquals(1, race.karts[0].stats.honks)
+        assertEquals(Face.SHOCKED, race.karts[1].face)
+        // The springs have to let go of the road first.
+        repeat(6) { race.step() }
         assertEquals(0f, race.karts[0].height)
         assertTrue(race.karts[1].height > 0f)
-        assertEquals(Face.SHOCKED, race.karts[1].face)
-        race.step()
         assertEquals(1, race.karts[0].stats.honks, "The honk has a cooldown")
     }
 

@@ -26,7 +26,6 @@ GREY, TONGUE, BLUE = (.55, .57, .62), (.9, .12, .18), (.02, .2, .85)
 GREEN, LIME, TRUNK = (.05, .42, .12), (.35, .62, .04), (.3, .12, .04)
 BUN, FROG, CREAM = (.75, .38, .12), (.16, .6, .05), (1, .8, .55)
 HILL = (.28, .66, .08)
-GREASE = (.045, .028, .01)
 
 parts = []
 
@@ -351,15 +350,26 @@ def plunger():
     save("rope")
 
 
-def puddle():
+def toilet():
+    """A toilet on two feet, and a drop of its water."""
     reset()
-    ball((0, 0, 0), (1.9, 1.6, .09), GREASE, detail=14)
-    for x, y, r in ((1.5, .9, .8), (-1.4, 1.1, .7), (-1.2, -1.2, .85), (1.1, -1.3, .6)):
-        ball((x, y, 0), (r, r * .9, .075), GREASE, detail=9)
-    for x, y, r in ((.5, .3, .22), (-.7, -.4, .16), (.2, -.8, .12)):
-        ball((x, y, .07), (r, r, r * .6), (.14, .09, .03), detail=7)
-    join("puddle")
-    save("puddle")
+    for side in (-1, 1):
+        ball((side * .3, -.12, .08), (.24, .36, .13), ORANGE, detail=8)
+    can((0, .05, .36), .36, .5, WHITE, bevel=.1)
+    ball((0, -.16, .74), (.58, .72, .34), WHITE)
+    ring((0, -.18, .98), .44, .1, CREAM, scale=(1, 1.25, 1))
+    ball((0, -.18, 1.04), (.4, .5, .07), (.05, .45, .9), detail=10)
+    box((0, .62, 1.38), (.62, .24, .48), WHITE, bevel=.12)
+    box((0, .62, 1.9), (.68, .29, .08), CREAM, bevel=.06, steps=3)
+    ball((.3, .62, 2.02), (.12, .12, .07), YELLOW, detail=7)
+    eye((-.24, .36, 1.56), .22, (.15, -1, -.1))
+    eye((.24, .36, 1.54), .18, (-.15, -1, -.1))
+    join("toilet")
+    save("toilet")
+    reset()
+    ball((0, 0, 0), 1, (.1, .55, 1), detail=7)
+    join("drop")
+    save("drop")
 
 
 def glove():
@@ -393,5 +403,5 @@ cupcake()
 puff()
 gift_box()
 plunger()
-puddle()
+toilet()
 glove()
