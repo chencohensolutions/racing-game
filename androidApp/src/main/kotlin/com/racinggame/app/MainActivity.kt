@@ -24,11 +24,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        game.updates.onShown()
+        game.edition.onShown()
     }
 
     override fun onStop() {
-        game.updates.onHidden(idle = game.screen == RaceGame.Screen.HOME)
+        game.edition.onHidden(idle = game.screen == RaceGame.Screen.HOME)
         super.onStop()
     }
 

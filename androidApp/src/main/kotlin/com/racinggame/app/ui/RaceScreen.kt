@@ -79,8 +79,10 @@ fun RaceScreen(game: RaceGame) {
                 game.paused -> PauseMenu(game, if (canUseVulkan) vulkan else null) { vulkan = it }
                 else -> Hud(game)
             }
-            Words(
-                "${stats.text} ${if (vulkan) "Vulkan" else "OpenGL"} ${game.friends.connection}${if (game.layout.city == null) "" else " © OpenStreetMap"}", 11.sp,
+            val numbers = if (game.edition.showsNumbers) "${stats.text} ${if (vulkan) "Vulkan" else "OpenGL"} ${game.friends.connection}" else ""
+            val line = if (game.layout.city == null) numbers else "$numbers © OpenStreetMap".trim()
+            if (line.isNotEmpty()) Words(
+                line, 11.sp,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
                     .background(Ink.cream.copy(alpha = 0.6f)).padding(horizontal = 6.dp, vertical = 1.dp),
             )

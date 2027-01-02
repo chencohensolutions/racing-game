@@ -25,13 +25,37 @@ android {
     // The GitHub release workflow names the owner's key here. Everywhere else it is ~/.android/debug.keystore.
     providers.environmentVariable("RACING_KEYSTORE").orNull?.let { signingConfigs.getByName("debug").storeFile = file(it) }
 
+    // The upload key for Google Play. Play signs the game that players get with its own key.
+    val uploadKey = providers.environmentVariable("PLAY_UPLOAD_KEYSTORE").orNull?.let { path ->
+        signingConfigs.create("upload") {
+            storeFile = file(path)
+            storePassword = providers.environmentVariable("PLAY_UPLOAD_PASSWORD").get()
+            keyAlias = "upload"
+            keyPassword = storePassword
+        }
+    }
+
+    // The same game from two places. Play's has its own id, so both fit on one phone. They can race each other.
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            isDefault = true
+        }
+        create("play") {
+            dimension = "store"
+            applicationId = "com.scootovergames.racing"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Signed with the debug key so a fast build can be installed by hand. A store release needs its own key.
-            signingConfig = signingConfigs.getByName("debug")
+            // GitHub's version is signed with the debug key, like the game on the phones. Without the upload key, so is Play's.
+            productFlavors.getByName("github").signingConfig = signingConfigs.getByName("debug")
+            productFlavors.getByName("play").signingConfig = uploadKey ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -58,4 +82,5 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.activity.compose)
     implementation(libs.play.services.nearby)
+    "playImplementation"(libs.play.billing)
 }

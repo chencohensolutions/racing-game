@@ -87,11 +87,11 @@ jobs:
           export RACING_KEYSTORE="$RUNNER_TEMP/racing.keystore"
           trap 'rm -f "$RACING_KEYSTORE"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 -di > "$RACING_KEYSTORE"
-          ./gradlew :androidApp:assembleRelease -PversionName="${{ steps.v.outputs.version }}"
+          ./gradlew :androidApp:assembleGithubRelease -PversionName="${{ steps.v.outputs.version }}"
 
       - name: Check the signature
         run: |
-          apk=androidApp/build/outputs/apk/release/androidApp-release.apk
+          apk=androidApp/build/outputs/apk/github/release/androidApp-github-release.apk
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
           grep -q "certificate SHA-256 digest: $CERTIFICATE" "$RUNNER_TEMP/certs.txt" || {

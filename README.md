@@ -18,12 +18,16 @@ Needs JDK 21 and the Android SDK (platform 37).
 
 ```
 ./gradlew :shared:jvmTest              # test the race logic
-./gradlew :androidApp:installRelease   # fast build on a connected phone
-./gradlew :androidApp:installDebug -PwithEmulator   # on an x86_64 emulator
+./gradlew :androidApp:installGithubRelease   # fast build on a connected phone
+./gradlew :androidApp:installGithubDebug -PwithEmulator   # on an x86_64 emulator
+./gradlew :androidApp:bundlePlayRelease   # for Google Play, signed with PLAY_UPLOAD_KEYSTORE and PLAY_UPLOAD_PASSWORD
 ```
 
 `tools/build_assets.sh` rebuilds the models, sky and material. Filament's `matc` must be the same version as in
 `gradle/libs.versions.toml`.
+
+The `github` version updates itself from the releases here. The `play` version has no updater, and hosting a race with
+friends is a one-time purchase there (`PlayHosting.kt`, product `host_races`). Joining is free in both.
 
 ## Licences
 

@@ -20,6 +20,9 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.android.*")
                 includeGroupByRegex("com\\.google\\.testing.*")
                 includeGroupByRegex("com\\.google\\.android\\.gms.*")
+                // Needed by Google Play Billing.
+                includeGroupByRegex("com\\.google\\.android\\.datatransport.*")
+                includeGroupByRegex("com\\.google\\.firebase.*")
                 includeGroupByRegex("androidx.*")
             }
         }

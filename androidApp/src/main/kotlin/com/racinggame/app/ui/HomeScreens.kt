@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -37,7 +38,6 @@ import com.racinggame.app.NearbyPhones
 import com.racinggame.app.NearbyPhones.Missing
 import com.racinggame.app.RaceGame
 import com.racinggame.app.Racers
-import com.racinggame.app.Updates
 import racing.core.Room
 
 @Composable
@@ -54,39 +54,14 @@ internal fun Home(game: RaceGame) {
         ToyButton("Race friends", Ink.pink, 24.sp, Modifier.width(260.dp), onClick = game::openFriends)
         Words("Version $version", 14.sp, colour = Ink.cream)
     }
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.BottomEnd) { UpdateCorner(game.updates) }
-}
-
-@Composable
-private fun UpdateCorner(updates: Updates) {
-    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        when (val state = updates.state) {
-            Updates.State.UpToDate -> {}
-            is Updates.State.Found -> ToyButton("Get version ${state.version}", Ink.green, 20.sp, onClick = updates::update)
-            is Updates.State.Downloading -> UpdateNote("Getting version ${state.version}: ${state.percent}%")
-            is Updates.State.Ready -> {
-                UpdateNote("The game closes to update. Open it again after that.")
-                ToyButton("Install version ${state.version}", Ink.green, 20.sp, onClick = updates::update)
-            }
-            is Updates.State.Installing -> UpdateNote("Installing version ${state.version}...")
-            is Updates.State.Failed -> {
-                UpdateNote(state.why)
-                ToyButton("Try again", Ink.green, 20.sp, onClick = updates::update)
-            }
-        }
-        ToyButton(if (updates.automatic) "Auto update: on" else "Auto update: off", if (updates.automatic) Ink.cream else Ink.faded, 16.sp, onClick = updates::changeAutomatic)
-    }
-}
-
-@Composable
-private fun UpdateNote(text: String) {
-    PuffyBox(Modifier.widthIn(max = 190.dp), Ink.cream, 18.dp, PaddingValues(14.dp, 8.dp)) { Words(text, 14.sp) }
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.BottomEnd) { game.edition.Corner() }
 }
 
 @Composable
 internal fun FriendsScreen(game: RaceGame) {
     val friends = game.friends
     val context = LocalContext.current
+    val activity = LocalActivity.current
     var afterwards by remember { mutableStateOf({}) }
 
     fun whenReady(action: () -> Unit) {
@@ -134,8 +109,21 @@ internal fun FriendsScreen(game: RaceGame) {
                         ToyButton(label, Ink.yellow, 22.sp) { putRight(missing) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ToyButton("Host", Ink.yellow, 26.sp) { start(friends::host) }
+                        ToyButton("Host", Ink.yellow, 26.sp) { if (friends.hosting.isUnlocked) start(friends::host) else friends.offerHosting() }
                         ToyButton("Join", Ink.pink, 26.sp) { start(friends::search) }
+                    }
+                }
+                Friends.Step.UNLOCK -> {
+                    val hosting = friends.hosting
+                    Title("Host races", 42.sp, colour = Ink.yellow)
+                    if (hosting.isUnlocked) {
+                        Note("Hosting is yours! Your friends join for free.")
+                        ToyButton("Host", Ink.yellow, 26.sp) { start(friends::host) }
+                    } else {
+                        Note("Pay once and host as many races as you like. Joining a friend's race is always free.")
+                        if (hosting.note.isNotEmpty()) Note(hosting.note)
+                        ToyButton(if (hosting.price.isEmpty()) "Unlock hosting" else "Unlock hosting: ${hosting.price}", Ink.yellow, 24.sp) { activity?.let(hosting::buy) }
+                        ToyButton("I already paid", Ink.cream, 16.sp, onClick = hosting::restore)
                     }
                 }
                 Friends.Step.HOSTING -> {

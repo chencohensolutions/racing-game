@@ -39,9 +39,11 @@ class RaceGame(context: Context) {
 
     /** The track of [session]. The renderer starts again when it changes. */
     var layout by mutableStateOf(donutHills); private set
-    val friends = Friends(context, donutHills.track)
+
+    /** What differs between the version from GitHub and the one from Google Play. */
+    val edition = Edition(context)
+    val friends = Friends(context, donutHills.track, edition.hosting)
     val streets = Streets(context)
-    val updates = Updates(context)
     private var racesStarted = 1
 
     /** Behind the home screen the computer races alone. */
