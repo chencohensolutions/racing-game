@@ -1,6 +1,7 @@
 package com.racinggame.app.render
 
 import android.content.Context
+import android.util.Log
 import android.view.Choreographer
 import android.view.HapticFeedbackConstants
 import android.view.Surface
@@ -24,6 +25,7 @@ import com.google.android.filament.utils.Utils
 import com.racinggame.app.RaceGame
 import com.racinggame.app.ScreenArea
 import racing.core.EventType
+import racing.core.Prop
 import racing.core.PropKind
 import racing.core.RaceSession
 import racing.core.TrackGeometry
@@ -77,22 +79,24 @@ class RaceRenderer(
     private val models = Models(engine, scene, files, track.toys)
     private val mirror = RearMirror(engine, scene, colours, game.layout.track)
     private val ground = Ground(engine.transformManager, game.layout.track)
-    private val karts: List<KartView>
-    private val puffs: Puffs
-    private val juice: Puffs
-    private val weapons: WeaponsView
+    private var karts = emptyList<KartView>()
+    private lateinit var puffs: Puffs
+    private lateinit var juice: Puffs
+    private lateinit var weapons: WeaponsView
+
+    /** Loading, in small steps. One is done on each screen refresh, so a slow phone still answers touches meanwhile. */
+    private val toLoad = ArrayDeque<() -> Unit>()
 
     init {
         camera.setExposure(16f, 1f / 125f, 100f)
         setUpLight()
         setUpView()
-        placeScenery()
-        val kartModels = game.race.karts.map { models.load("kart_${it.id}") }
-        val smoke = models.loadMany("puff", PUFFS, shadows = false)
-        karts = kartModels.mapIndexed { i, model -> KartView(engine.transformManager, ground, model, i) }
-        puffs = Puffs(ground, smoke)
-        juice = Puffs(ground, models.loadMany("juice", JUICE, shadows = false))
-        weapons = WeaponsView(ground, models, game.race.weapons, karts.size)
+        for ((kind, props) in game.layout.props.groupBy { it.kind }) toLoad += { placeScenery(kind, props) }
+        val kartCount = game.race.karts.size
+        for (i in 0 until kartCount) toLoad += { karts += KartView(engine.transformManager, ground, models.load("kart_$i"), i) }
+        toLoad += { puffs = Puffs(ground, models.loadMany("puff", PUFFS, shadows = false)) }
+        toLoad += { juice = Puffs(ground, models.loadMany("juice", JUICE, shadows = false)) }
+        toLoad += { weapons = WeaponsView(ground, models, game.race.weapons, kartCount) }
 
         game.onEvent = ::onEvent
         game.ready = false
@@ -116,6 +120,10 @@ class RaceRenderer(
     override fun doFrame(now: Long) {
         if (!running) return
         Choreographer.getInstance().postFrameCallback(this)
+        toLoad.removeFirstOrNull()?.let { step ->
+            step()
+            return
+        }
         val seconds = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
         lastFrame = now
         val started = System.nanoTime()
@@ -146,6 +154,7 @@ class RaceRenderer(
         engine.destroyFence(fence)
         firstPicture = null
         game.ready = true
+        Log.i("Racing", "Ready")
     }
 
     private fun moveEverything(seconds: Float) {
@@ -212,19 +221,14 @@ class RaceRenderer(
         // Dynamic resolution stays off: each change of size makes every edge jump, which looks like flickering.
     }
 
-    private fun placeScenery() {
+    private fun placeScenery(kind: PropKind, props: List<Prop>) {
         val transforms = engine.transformManager
         val matrix = Transform()
-        for ((kind, props) in game.layout.props.groupBy { it.kind }) {
-            val casts = kind != PropKind.HILL && kind != PropKind.CLOUD
-            val copies = models.loadMany(kind.name.lowercase(), props.size, casts, look = if (kind == PropKind.HILL) track.hills else null, inMirror = kind in MIRROR_SCENERY)
-            for (i in props.indices) {
-                val prop = props[i]
-                transforms.setTransform(
-                    transforms.getInstance(copies[i].root),
-                    matrix.set(prop.x, prop.y, prop.z, yaw = prop.yaw, scaleX = prop.scale),
-                )
-            }
+        val casts = kind != PropKind.HILL && kind != PropKind.CLOUD
+        val copies = models.loadMany(kind.name.lowercase(), props.size, casts, look = if (kind == PropKind.HILL) track.hills else null, inMirror = kind in MIRROR_SCENERY)
+        for (i in props.indices) {
+            val prop = props[i]
+            transforms.setTransform(transforms.getInstance(copies[i].root), matrix.set(prop.x, prop.y, prop.z, yaw = prop.yaw, scaleX = prop.scale))
         }
     }
 
