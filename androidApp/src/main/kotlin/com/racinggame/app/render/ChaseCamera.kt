@@ -54,6 +54,10 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
         shake = 1f
     }
 
+    /** Where the camera is on the plan of the race, for leaving big things out that would hang right in front of it. */
+    var x = 0f; private set
+    var z = 0f; private set
+
     fun restart() {
         started = false
     }
@@ -111,6 +115,8 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
             behind = minOf(behind, space)
             val higher = (BEHIND - behind) * 0.25f * (1f - fight)
             behind += (FIGHT_AWAY - behind) * fight
+            this.x = x - backX * behind
+            this.z = z - backZ * behind
             camera.lookAt(
                 (x - backX * behind + c * wobble).toDouble(), (up + (FIGHT_UP - up) * fight + higher + lift + floor + wobble).toDouble(), (z - backZ * behind - s * wobble).toDouble(),
                 (x + s * ahead).toDouble(), (look + lift + floor).toDouble(), (z + c * ahead).toDouble(),
@@ -119,6 +125,8 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
             return
         }
         behind += (FIGHT_AWAY - behind) * fight
+        this.x = x - backX * behind
+        this.z = z - backZ * behind
         track.toWorld(x - backX * behind + c * wobble, up + (FIGHT_UP - up) * fight + lift + wobble, z - backZ * behind - s * wobble, pose.sample, eye)
         track.toWorld(x + s * ahead, look - loop * 0.6f + lift, z + c * ahead, pose.sample, target)
         camera.lookAt(

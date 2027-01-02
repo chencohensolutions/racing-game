@@ -291,8 +291,8 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             else -> race.gifts.use(kart, item)
         }
         if (used) kart.stats.gifts++ else {
-            // Nobody to use it on: it stays where it was.
-            kart.putBack(slot, item)
+            // Nobody to use it on: it is kept, behind the others, so that the next one comes up on the big button.
+            kart.give(item)
             race.events.add(EventType.NO_TARGET, kart.id)
         }
     }

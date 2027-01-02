@@ -431,12 +431,6 @@ class Kart(val id: Int) {
         return item
     }
 
-    internal fun putBack(slot: Int, item: Item) {
-        for (i in giftCount downTo slot + 1) gifts[i] = gifts[i - 1]
-        gifts[slot] = item.ordinal
-        giftCount++
-    }
-
     companion object {
         /** So many gifts fit in a kart. */
         const val MOST_GIFTS = 8

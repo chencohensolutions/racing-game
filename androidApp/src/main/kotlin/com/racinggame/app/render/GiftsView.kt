@@ -42,11 +42,21 @@ internal class GiftsView(private val ground: Ground, models: Models, race: Race)
     private val flat = FloatArray(kartCount)
     private val matrix = Transform()
     private var clock = 0f
+    private var watched = -1
+    private var cameraX = 0f
+    private var cameraZ = 0f
 
     /** How flat a kart is under an anvil, 0 to 1, for the one who draws the kart. */
     fun flatness(kart: Int): Float = if (kart < flat.size) flat[kart] else 0f
 
-    fun update(race: Race, poses: List<KartPose>, seconds: Float) {
+    /**
+     * [watched] is the kart the camera follows, and the camera is at [cameraX], [cameraZ] on the plan.
+     * A cloud or an umbrella over another kart right in front of the camera would fill the screen, so it shrinks away there.
+     */
+    fun update(race: Race, poses: List<KartPose>, seconds: Float, watched: Int = -1, cameraX: Float = 0f, cameraZ: Float = 0f) {
+        this.watched = watched
+        this.cameraX = cameraX
+        this.cameraZ = cameraZ
         clock += seconds
         for (stock in all) stock.used = 0
         drawBoxes(race, seconds)
@@ -155,7 +165,7 @@ internal class GiftsView(private val ground: Ground, models: Models, race: Race)
         }
         if (kart.umbrella > 0f) {
             val open = minOf(1f, (Gifts.UMBRELLA_SECONDS - kart.umbrella) * 6f, kart.umbrella * 4f).coerceAtLeast(0.05f)
-            on(Item.UMBRELLA, pose, 0f, 3.9f, -0.2f, pitch = sin(clock * 3f + k) * 0.08f, roll = sin(clock * 2.3f + k) * 0.1f, scale = 2f * open)
+            on(Item.UMBRELLA, pose, 0f, 3.55f, -0.2f, pitch = sin(clock * 3f + k) * 0.08f, roll = sin(clock * 2.3f + k) * 0.1f, scale = 1.6f * open * inView(k, pose))
         }
         if (kart.rocket > 0f) {
             val shake = sin(clock * 47f + k) * 0.05f
@@ -163,7 +173,7 @@ internal class GiftsView(private val ground: Ground, models: Models, race: Race)
         }
         if (kart.rained > 0f) {
             val size = minOf(1f, (Gifts.RAIN_SECONDS - kart.rained) * 4f, kart.rained * 3f).coerceAtLeast(0.05f)
-            on(Item.CLOUD, pose, sin(clock * 1.7f + k) * 0.25f, 4.9f + sin(clock * 3f + k) * 0.12f, 0.1f, scale = 2.2f * size)
+            on(Item.CLOUD, pose, sin(clock * 1.7f + k) * 0.25f, 3.6f + sin(clock * 3f + k) * 0.12f, 0.1f, scale = 1.25f * size * inView(k, pose))
         }
         if (kart.bubble > 0f) {
             // It trembles when it is about to burst.
@@ -210,6 +220,14 @@ internal class GiftsView(private val ground: Ground, models: Models, race: Race)
         return matrix.set(pose.x + c * side + s * ahead, pose.y + up, pose.z - s * side + c * ahead, yaw = pose.yaw + yaw, pitch = pitch, roll = roll, scaleX = scale)
     }
 
+    /** 1 for something big over a kart, less when it hangs in front of the camera and is not the player's own. */
+    private fun inView(k: Int, pose: KartPose): Float {
+        if (k == watched) return 1f
+        val dx = pose.x - cameraX
+        val dz = pose.z - cameraZ
+        return ((sqrt(dx * dx + dz * dz) - TOO_NEAR) / NEAR_FADE).coerceIn(0.02f, 1f)
+    }
+
     private fun on(item: Item, pose: KartPose, side: Float, up: Float, ahead: Float, yaw: Float = 0f, pitch: Float = 0f, roll: Float = 0f, scale: Float = 1f) =
         draw(item, at(pose, side, up, ahead, yaw, pitch, roll, scale), pose.sample)
 
@@ -227,6 +245,10 @@ internal class GiftsView(private val ground: Ground, models: Models, race: Race)
 
         /** A bubble is as wide as a kart, so its gift reads from far away. */
         const val BUBBLE_SIZE = 1.45f
+
+        /** Big things over other karts are gone this close to the camera, in metres, and whole again [NEAR_FADE] further. */
+        const val TOO_NEAR = 4.5f
+        const val NEAR_FADE = 4f
         /** The gift's corners stay this far from the bubble's middle (the bubble's skin is at [BUBBLE_SIZE]). */
         const val INSIDE_REACH = 1.3f
         const val INSIDE_MOST = 1.25f

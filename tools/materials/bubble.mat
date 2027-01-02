@@ -13,7 +13,7 @@ fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         float facing = abs(dot(getWorldGeometricNormalVector(), getWorldViewVector()));
-        float alpha = 0.08 + 0.55 * pow(1.0 - facing, 2.2);
+        float alpha = 0.06 + 0.5 * pow(1.0 - facing, 3.0);
         material.baseColor = vec4(materialParams.tint * alpha, alpha);
         material.roughness = 0.08;
         material.metallic = 0.0;

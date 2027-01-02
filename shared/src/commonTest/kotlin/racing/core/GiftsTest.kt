@@ -248,6 +248,14 @@ class GiftsTest {
         race.use(0, Item.ROD)
         assertEquals(Item.ROD, race.karts[0].item, "Nobody has a gift to fish for")
         assertTrue(EventType.NO_TARGET in race.types())
+        // It goes behind the others, so that it does not keep the big button for itself.
+        race.karts[0].give(Item.POGO)
+        race.events.clear()
+        race.inputs[0].useSlot = 0
+        race.step()
+        race.inputs[0].useSlot = -1
+        assertEquals(Item.POGO, race.karts[0].gift(0))
+        assertEquals(Item.ROD, race.karts[0].gift(1))
     }
 
     @Test

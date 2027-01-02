@@ -203,7 +203,7 @@ class RaceRenderer(
         // Water drips off a wet kart, rain falls on one under a cloud, and a licked one is slobbered on.
         for (kart in session.race.karts) if ((kart.wetness > 0f || kart.rained > 0f || kart.licked > 0f) && ++dripping % 5 == 0) water.spray(session.poses[kart.id], 1)
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
-        gifts.update(session.race, session.poses, seconds)
+        gifts.update(session.race, session.poses, seconds, game.player, chase.x, chase.z)
         showNextGate(seconds)
         chase.update(game.playerKart, session.poses[game.player], seconds)
     }
