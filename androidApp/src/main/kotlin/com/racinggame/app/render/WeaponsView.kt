@@ -67,7 +67,7 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
                 val pose = poses[i]
                 val to = poses[karts[i].pulledBy]
                 val yaw = atan2(pose.x - to.x, pose.z - to.z)
-                val shake = sin(clock * 38f) * 0.06f
+                val shake = sin(clock * 38f) * 0.02f
                 ground.place(held[i], matrix.set(pose.x - sin(yaw) * STUCK_AT, pose.y + 1f, pose.z - cos(yaw) * STUCK_AT, yaw = yaw + shake, pitch = shake, scaleX = SIZE), pose.sample)
             } else if (karts[i].caughtFrom >= 0) {
                 // Held up over the driver's head, ready to throw.
@@ -79,7 +79,7 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
         var rope = 0
         for (i in karts.indices) if (karts[i].isPulled && !karts[i].isOut && rope < ROPES) {
             val end = poses[i]
-            drawRope(rope++, poses[karts[i].pulledBy], end.x, end.y + 1f, end.z, STUCK_AT + LENGTH, end.sample, tight = true)
+            drawRope(rope++, poses[karts[i].pulledBy], end.x, end.y + 1f, end.z, STUCK_AT + LENGTH - INSIDE, end.sample, tight = true)
         }
         for (plunger in weapons.plungers) if (plunger.active && rope < ROPES) drawRope(rope++, poses[plunger.owner], plunger.x, FLIGHT, plunger.z, LENGTH, plunger.sample, tight = false)
         for (k in rope * PIECES until ropes.size) ground.hide(ropes[k])
@@ -143,7 +143,10 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
 
         /** From the middle of a kart to the plunger on it, and to the start of a rope. */
         const val STUCK_AT = 1.9f
-        const val NOSE = 1.7f
+        const val NOSE = 1.2f
+
+        /** So far a tight rope goes into the stick, so that no gap shows when the plunger shakes. */
+        const val INSIDE = 0.4f
         const val FLIGHT = Track.ROAD_HEIGHT + 1.1f
         const val ROPES = 8
 

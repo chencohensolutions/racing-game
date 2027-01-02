@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.VibrationEffect
 import android.os.Vibrator
 import racing.core.Kart
+import java.util.concurrent.Executors
 
 /** The phone shakes when a wheel of the player's kart hits something: a kerb, the ground after a jump, the bumps in the grass. */
 class Rumble(context: Context) {
@@ -11,13 +12,17 @@ class Rumble(context: Context) {
     private val hasStrength = vibrator?.hasAmplitudeControl() == true
     private var quietFor = 0f
 
+    /** Asking the system to shake takes a moment, and the picture should not wait for it. */
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "Rumble").apply { isDaemon = true } }
+
     fun update(kart: Kart, seconds: Float) {
         quietFor += seconds
         if (vibrator == null || quietFor < PAUSE || kart.jolt < if (hasStrength) FAINT else HARD) return
         quietFor = 0f
         val power = ((kart.jolt - 1f) / MOST).coerceIn(0f, 1f)
         val strength = if (hasStrength) (40 + 215 * power).toInt() else VibrationEffect.DEFAULT_AMPLITUDE
-        vibrator.vibrate(VibrationEffect.createOneShot((12 + 33 * power).toLong(), strength))
+        val length = (12 + 33 * power).toLong()
+        worker.execute { vibrator.vibrate(VibrationEffect.createOneShot(length, strength)) }
     }
 
     private companion object {

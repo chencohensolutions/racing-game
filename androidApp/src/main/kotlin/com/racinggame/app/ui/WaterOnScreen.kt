@@ -21,10 +21,10 @@ internal fun WaterOnScreen(game: RaceGame) {
         val gone = 1f - wet
         drawRect(WATER, alpha = 0.4f * wet)
         for (k in 0 until DROPS) {
-            // Any fixed spread will do, as long as neighbours differ.
-            val across = (k * 0.618f + 0.13f) % 1f
-            val down = (k * 0.381f + 0.07f) % 1f
-            val fat = (k * 0.73f + 0.3f) % 1f
+            // Steps that spread the drops evenly over the whole picture (the R2 sequence).
+            val across = (k * 0.7549f + 0.13f) % 1f
+            val down = (k * 0.5698f + 0.07f) % 1f
+            val fat = (k * 0.618f + 0.3f) % 1f
             val radius = (20 + 46 * fat).dp.toPx() * minOf(1f, wet * 2.5f)
             val x = size.width * across + sin(gone * 9f + k) * radius * 0.15f
             val y = size.height * (down * 0.95f + gone * gone * (0.4f + fat * 0.8f))

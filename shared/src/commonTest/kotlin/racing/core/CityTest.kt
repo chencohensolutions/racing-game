@@ -199,6 +199,34 @@ class CityTest {
     }
 
     @Test
+    fun frontWheelsGoOverARampFirst() {
+        val race = alone()
+        val kart = race.karts[0]
+        val track = race.track
+        val top = track.shape.y.indices.maxBy { track.shape.y[it] }
+        val height = track.shape.y[top]
+        assertTrue(height > 0.5f, "No ramp")
+        KartPhysics.place(kart, track, top * track.step - 30f, 0f)
+        KartPhysics.setSpeed(kart, 25f)
+        var noseUp = 0f
+        var frontIsOver = false
+        var highest = 0f
+        var lowest = 0f
+        repeat(150) {
+            race.step()
+            noseUp = maxOf(noseUp, kart.tilt)
+            highest = maxOf(highest, kart.height)
+            lowest = minOf(lowest, kart.body)
+            if (kart.wheelGround[0] < kart.wheelGround[2] - 0.15f) frontIsOver = true
+        }
+        assertTrue(noseUp > 0.08f, "Nose at $noseUp")
+        assertTrue(frontIsOver, "The front wheels never went over the top before the back wheels")
+        assertTrue(highest > 0.5f, "Flew $highest")
+        assertTrue(lowest > -0.25f, "Sank to $lowest")
+        assertEquals(0f, kart.height, "Still in the air")
+    }
+
+    @Test
     fun housesStopKarts() {
         val race = alone()
         val kart = race.karts[0]
