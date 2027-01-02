@@ -17,7 +17,7 @@ interface Link {
 
 internal enum class Message { HELLO, LOBBY, START, INPUT, STATE }
 
-internal const val PROTOCOL = 7
+internal const val PROTOCOL = 9
 
 /** What one player did in one step, small enough to send 60 times a second. */
 internal class InputLog {
@@ -39,6 +39,7 @@ internal class InputLog {
         if (input.boost) button = button or 1
         if (input.honk) button = button or 2
         if (input.punch) button = button or 4
+        if (input.brake) button = button or 8
         button = button or ((input.useSlot + 1) shl 4)
         put(tick, (input.steer * 100).roundToInt(), button)
     }
@@ -52,6 +53,7 @@ internal class InputLog {
         val button = button(tick)
         into.set(steer(tick) / 100f, button and 1 != 0, button and 2 != 0)
         into.punch = button and 4 != 0
+        into.brake = button and 8 != 0
         into.useSlot = ((button and 0xf0) shr 4) - 1
     }
 
@@ -116,6 +118,7 @@ class HostSession internal constructor(race: Race, private val raceNumber: Int, 
             // Taps add up. Of the gifts, the last one that was tapped counts.
             guest.lateTaps = (guest.lateTaps or button) and 0x0f or (if (button and 0xf0 != 0) button and 0xf0 else guest.lateTaps and 0xf0)
             guest.latest.set(steer / 100f, button and 1 != 0, false)
+            guest.latest.brake = button and 8 != 0
         }
     }
 

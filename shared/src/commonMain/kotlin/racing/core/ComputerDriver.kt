@@ -112,7 +112,7 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
     }
 
     private companion object {
-        /** So many metres before a gift beside the road, a computer driver wants to be level with the road again. */
+        /** So many metres before a gift, a computer driver wants to be in its lane and level with the road. */
         const val LEVEL_BEFORE = 12f
 
         /** It drives around a kart that is up to this far ahead and this much slower (m/s), this far beside it. */

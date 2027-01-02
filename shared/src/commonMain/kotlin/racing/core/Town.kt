@@ -339,7 +339,9 @@ internal object TownDriving {
             if (on > lap / 2) on -= lap
             if (on < -lap / 2) on += lap
             val now = from + on
-            if (now >= next && now < next + GATE_DEEP) {
+            // Through the checkpoint, or around it and back on the lap before the one after it: that counts too.
+            // Only one at a time, so nobody cuts across the town.
+            if (now >= next && now < maxOf(next + GATE_DEEP, town.distanceOf(kart.passed + 2, track) - GATE_DEEP)) {
                 kart.passed++
                 kart.travelled = now
                 if (kart.passed > 0) events.add(EventType.CHECKPOINT, kart.id)

@@ -1,12 +1,15 @@
 package racing.core
 
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -146,6 +149,45 @@ class CityTest {
     }
 
     @Test
+    fun arrowSignsFenceTheTurnsAndBreak() {
+        val race = alone()
+        val track = race.track
+        val town = assertNotNull(track.town)
+        val signs = race.signs.all
+        assertTrue(signs.size >= 6, "Only ${signs.size} signs")
+        println("Signs in the test town: ${signs.size}, on a lap of ${track.length} m")
+        for (sign in signs) {
+            // Beside the road, on its outside, and not in a house.
+            val off = track.offsetAt(sign.x, sign.z, sign.sample)
+            assertTrue(abs(off) > track.halfWidth, "A sign on the road, at $off")
+            assertFalse(town.hitsWall(sign.x, sign.z, 1f))
+            assertTrue(sign.stands)
+        }
+        // A fence is several boards that point the same way.
+        assertTrue(signs.zipWithNext().any { (a, b) -> a.pointsLeft == b.pointsLeft && abs(a.x - b.x) + abs(a.z - b.z) < 12f })
+        // Into it: it breaks, flies the kart's way, costs a little speed, and a new one stands there later.
+        val kart = race.karts[0]
+        val sign = signs.first()
+        kart.x = sign.x - sin(sign.yaw + PI_F) * 4f
+        kart.z = sign.z - cos(sign.yaw + PI_F) * 4f
+        kart.yaw = wrapAngle(sign.yaw + PI_F)
+        KartPhysics.follow(kart, track)
+        KartPhysics.setSpeed(kart, 25f)
+        var broke = false
+        repeat(40) {
+            race.step()
+            if ((0 until race.events.size).any { race.events.type(it) == EventType.SIGN_BROKEN }) broke = true
+            race.events.clear()
+        }
+        assertTrue(broke)
+        assertFalse(sign.stands)
+        assertTrue(kart.stats.signs >= 1)
+        assertTrue(sign.flyX * sin(kart.yaw) + sign.flyZ * cos(kart.yaw) > 10f)
+        repeat(60 * 6) { race.step(); race.events.clear() }
+        assertTrue(sign.stands, "No new sign was put up")
+    }
+
+    @Test
     fun aWrongTurnLeadsIntoAnotherStreet() {
         val race = alone()
         val track = race.track
@@ -193,7 +235,13 @@ class CityTest {
         crossLine(town.gates[3] * track.step - 5f)
         assertEquals(0, kart.passed)
         assertTrue(kart.travelled < town.gates[1] * track.step)
-        for (gate in 1 until town.gates.size) crossLine(town.gates[gate] * track.step - 5f)
+        // Around the first one and back on the lap before the second: that one is forgiven, and only that one.
+        crossLine(town.gates[1] * track.step + 25f)
+        assertEquals(1, kart.passed)
+        assertTrue(kart.travelled > town.gates[1] * track.step && kart.travelled < town.gates[2] * track.step)
+        crossLine(town.gates[4] * track.step + 25f)
+        assertEquals(1, kart.passed)
+        for (gate in 2 until town.gates.size) crossLine(town.gates[gate] * track.step - 5f)
         assertEquals(1, race.lapOf(kart))
         crossLine(track.length - 5f)
         assertEquals(2, race.lapOf(kart))
