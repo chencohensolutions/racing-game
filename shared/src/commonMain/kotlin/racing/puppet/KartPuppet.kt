@@ -42,6 +42,8 @@ class KartPuppet(val rig: KartRig, private val number: Int) {
     private val teeth = rig.bone("teeth")
     private val tongue = intArrayOf(rig.bone("tongue_a"), rig.bone("tongue_b"))
     private val exhausts = intArrayOf(rig.bone("exhaust_l"), rig.bone("exhaust_r"))
+    private val key = rig.bone("key")
+    private val keyAxis = rig.point("key_axis")
     private val steering = rig.bone("steering")
     private val steeringAxis = rig.point("steering_axis")
     private val aerial = Whip(intArrayOf(rig.bone("aerial_a"), rig.bone("aerial_b"), rig.bone("aerial_c")), 2.1f, 0.13f, Whip.Axis.Z, most = 0.42f)
@@ -57,6 +59,7 @@ class KartPuppet(val rig: KartRig, private val number: Int) {
     private var shiver = 0f
     private var honking = 0f
     private var launch = 0f
+    private var keyTurn = 0f
     private var lastPhase = Phase.COUNTDOWN
 
     /** The body bounces on landing, on top of what its springs already do. */
@@ -162,6 +165,10 @@ class KartPuppet(val rig: KartRig, private val number: Int) {
             val swell = 1f + (0.2f * mood.effort + 0.16f * mood.revving * rev()) * bang
             bones.put(exhausts[side], local.clear().turnZ(sin(clock * 43f + side * 2f) * 0.025f * (engine + mood.effort * 2f)).turnX(-mood.effort * 0.12f).scale(swell))
         }
+
+        // The wind-up key in the tail turns with the engine: lazily when standing, in jerks while revving, a blur at speed.
+        if (!kart.isOut) keyTurn = (keyTurn + seconds * (2.2f + fast * 14f + mood.revving * rev() * 16f + mood.effort * 12f)) % (2f * PI)
+        bones.put(key, local.clear().turn(keyAxis[0], keyAxis[1], keyAxis[2], keyTurn))
 
         // Clockwise for the driver when steering to the right.
         bones.put(steering, local.clear().turn(steeringAxis[0], steeringAxis[1], steeringAxis[2], -kart.steer * STEERING_TURN))

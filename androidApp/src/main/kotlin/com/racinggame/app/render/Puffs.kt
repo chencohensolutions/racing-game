@@ -84,7 +84,7 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
         for (value in puppet.dust) most = maxOf(most, value)
         if (most <= 0f || !wait(kart, 0.11f - 0.06f * most, seconds)) return
         if (kart.boosting && random.next() < 0.5f) {
-            add(pose, if (random.next() < 0.5f) -0.27f else 0.27f, -1.75f, 0.24f, 1f, height = 1.25f)
+            add(pose, if (random.next() < 0.5f) -0.35f else 0.35f, -1.95f, 0.24f, 1f, height = 0.42f)
             return
         }
         // One of the wheels that make dust, in turn.

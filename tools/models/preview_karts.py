@@ -14,7 +14,7 @@ import sys
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 parser = argparse.ArgumentParser()
 parser.add_argument("models")
@@ -204,12 +204,22 @@ else:
     kart_count, bone_count = int(raw[0]), int(raw[1])
     frames = raw[2:].reshape(-1, kart_count, bone_count + 1, 16)
     eye, target = VIEWS[args.view]
-    for f in range(args.first, min(len(frames), args.last), args.every):
+    # The camera hangs on the first kart like a chase camera: it turns and climbs with it, a little late, also in a loop.
+    turn = None
+    for f in range(args.first, min(len(frames), args.last)):
+        root = frames[f, 0, 0].reshape(4, 4).T
+        left, up, ahead = (Vector(to_blender(root[None, :3, k])[0]) for k in range(3))
+        now = Matrix((left, -ahead, up)).transposed().to_quaternion()
+        turn = now if turn is None else turn.slerp(now, .12)
+        if (f - args.first) % args.every:
+            continue
         for n, kart in enumerate(karts):
             kart.pose(frames[f, n, 0], frames[f, n, 1:])
-        # The camera follows the first kart: its root gives the place and the direction.
-        root = frames[f, 0, 0].reshape(4, 4).T
-        place = to_blender(root[None, :3, 3])[0]
-        ahead = to_blender(root[None, :3, 2])[0]
-        look_from(eye, target, (place[0], place[1], road_under(place)), math.atan2(ahead[1], ahead[0]) + math.pi / 2)
+        middle = Vector(to_blender(root[None, :3, 3])[0])
+        at = Vector((eye[0] / args.zoom, eye[1] / args.zoom, eye[2] / args.zoom + (1 - 1 / args.zoom) * target[2]))
+        camera.location = middle + turn @ at
+        # Keep the sky above, as the kart's own up is.
+        look = (turn @ (Vector(target) - at)).normalized()
+        side = look.cross(turn @ Vector((0, 0, 1))).normalized()
+        camera.rotation_euler = Matrix((side, side.cross(look), -look)).transposed().to_euler()
         render(f"{args.out}/{f:04d}.png")

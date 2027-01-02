@@ -49,8 +49,8 @@ class PuppetPreview {
             when (scene) {
                 // Weaves hard, then a long boost, then a honk.
                 "drive" -> session.setPlayerInput(0, steer = if (racing < 0.8f) 0f else sin(racing * 1.7f).coerceIn(-0.9f, 0.9f), boost = racing > 3.2f && racing < 4.6f, honk = abs(racing - 5.2f) < 0.02f)
-                // For showing off: a gentle weave that stays on the road, with a boost.
-                "show" -> session.setPlayerInput(0, steer = if (racing < 0.8f) 0f else 0.45f * sin(racing * 1.6f), boost = racing > 2.2f && racing < 3.6f, honk = abs(racing - 4.6f) < 0.02f)
+                // For showing off: the computer drives, as well as it can.
+                "show" -> {}
                 "drift" -> session.setPlayerInput(0, steer = if (racing < 2f) 0f else if (racing < 4.5f) 1f else -1f, boost = false)
                 // Shoved off the road after two seconds, and the whole way back.
                 "out" -> {

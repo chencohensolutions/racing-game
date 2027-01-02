@@ -18,7 +18,7 @@ picture() { adb exec-out screencap -p > "$out/$1.png"; }
 for _ in $(seq 1 90); do adb logcat -d -s Racing:I | grep Ready > /dev/null && break; sleep 1; done
 adb logcat -d -s Racing:I | grep Ready
 sleep 1; picture 1-home
-adb shell input tap $((w / 6)) $((h / 2))
+adb shell input tap $((w * 9 / 40)) $((h * 2 / 5))
 sleep 7; picture 2-racing
 adb shell input swipe $((w / 4)) $((h / 2)) $((w / 4 + 150)) $((h / 2)) 2500 & sleep 2; picture 3-steering; wait
 adb shell input swipe $((w - 170)) $((h - 170)) $((w - 169)) $((h - 170)) 2500 & sleep 1.5; picture 4-boost; wait

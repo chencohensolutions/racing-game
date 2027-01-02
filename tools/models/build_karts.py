@@ -41,7 +41,7 @@ BONES = [
     ("chassis", None), ("nose", "chassis"), ("tail", "chassis"),
     ("eye_l", "nose"), ("eye_r", "nose"), ("lid_l", "nose"), ("lid_r", "nose"), ("under_l", "nose"), ("under_r", "nose"),
     ("mouth", "nose"), ("teeth", "nose"), ("tongue_a", "mouth"), ("tongue_b", "tongue_a"),
-    ("exhaust_l", "tail"), ("exhaust_r", "tail"), ("steering", "chassis"),
+    ("exhaust_l", "tail"), ("exhaust_r", "tail"), ("key", "tail"), ("steering", "chassis"),
     ("aerial_a", "chassis"), ("aerial_b", "aerial_a"), ("aerial_c", "aerial_b"),
 ]
 WHEELS = (("fl", 1, -.85, .40), ("fr", -1, -.85, .40), ("bl", 1, .88, .50), ("br", -1, .88, .50))
@@ -121,14 +121,26 @@ def build_body(k, body, trim):
     k.add(tube(bumper, .05, 6), SHINE, CHROME, body_bones)
     k.pivots.update(chassis=V(0, 0, .62), nose=V(0, -1.0, .62), tail=V(0, 1.2, .64))
 
-    # Exhaust pipes that point up and back.
+    # Two tailpipes with trumpets come out under the bumper. Up on the tail they looked like a second pair of eyes.
     for side, letter in ((1, "l"), (-1, "r")):
-        base, tip = V(side * .2, 1.34, .84), V(side * .27, 1.62, 1.2)
-        k.add(can(.085, np.linalg.norm(tip - base), bevel=.025, sides=10).aim(base, tip), SHINE, CHROME, f"exhaust_{letter}")
-        k.add(ring(.085, .025, around=12, across=5).aim(tip - (tip - base) * .02, tip + (tip - base) * .02), SHINE, CHROME, f"exhaust_{letter}")
-        k.add(ball((.06, .06, .02), 5).aim(tip - (tip - base) * .02, tip + (tip - base) * .02), BLACK, RUBBER, f"exhaust_{letter}")
+        base, neck, tip = V(side * .2, 1.2, .36), V(side * .3, 1.6, .36), V(side * .35, 1.86, .39)
+        k.add(sausage(base, neck, .05, sides=8, rounds=2), SHINE, CHROME, f"exhaust_{letter}")
+        k.add(cone(.05, .105, np.linalg.norm(tip - neck), sides=12, bevel=.012).aim(neck, tip), SHINE, CHROME, f"exhaust_{letter}")
+        k.add(ball((.085, .085, .02), 5).aim(tip - (tip - neck) * .06, tip - (tip - neck) * .02), BLACK, RUBBER, f"exhaust_{letter}")
         k.pivots[f"exhaust_{letter}"] = base
         k.points[f"exhaust_{letter}"] = tip
+
+    # A wind-up key in the tail, as on a tin toy. It turns with the engine.
+    foot, axis = V(0, 1.45, .88), V(0, .5, .866)
+    end = foot + axis * .3
+    flat = np.cross(axis, V(1, 0, 0))
+    k.add(ball(.075, 6).at(foot), SHINE, CHROME, "tail")
+    k.add(sausage(foot - axis * .05, end, .032, sides=6, rounds=1), SHINE, CHROME, "key")
+    for side in (1, -1):
+        wing = end + axis * .1 + V(side * .125, 0, 0)
+        k.add(ring(.105, .034, around=14, across=6).aim(wing - flat * .01, wing + flat * .01), SHINE, CHROME, "key")
+    k.pivots["key"] = foot
+    k.points["key_axis"] = axis
 
     # Steering wheel: it faces the driver's chest, on a column into the dashboard.
     centre, face = V(0, -.45, 1.30), V(0, .75, .66) / np.linalg.norm(V(0, .75, .66))

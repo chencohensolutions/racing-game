@@ -14,8 +14,9 @@ bone mouth nose 0.0000 0.5200 1.6000
 bone teeth nose 0.0000 0.6400 1.7000
 bone tongue_a mouth 0.1000 0.4900 1.6600
 bone tongue_b tongue_a 0.1100 0.4300 1.7900
-bone exhaust_l tail 0.2000 0.8400 -1.3400
-bone exhaust_r tail -0.2000 0.8400 -1.3400
+bone exhaust_l tail 0.2000 0.3600 -1.2000
+bone exhaust_r tail -0.2000 0.3600 -1.2000
+bone key tail 0.0000 0.8800 -1.4500
 bone steering chassis 0.0000 1.3000 0.4500
 bone aerial_a chassis 0.4000 0.8400 -1.3000
 bone aerial_b aerial_a 0.4000 1.1800 -1.3200
@@ -67,8 +68,9 @@ bone d_foot_r d_body -0.2500 0.7300 -0.0200
 bone d_scarf_a d_body 0.0000 1.7200 -0.5600
 bone d_scarf_b d_scarf_a 0.0000 1.7200 -0.8600
 bone d_scarf_c d_scarf_b 0.0000 1.7200 -1.1600
-point exhaust_l 0.2700 1.2000 -1.6200
-point exhaust_r -0.2700 1.2000 -1.6200
+point exhaust_l 0.3500 0.3900 -1.8600
+point exhaust_r -0.3500 0.3900 -1.8600
+point key_axis 0.0000 0.8660 -0.5000
 point steering_axis 0.0000 0.6606 -0.7507
 point grip_l 0.2400 1.3000 0.4500
 point grip_r -0.2400 1.3000 0.4500
