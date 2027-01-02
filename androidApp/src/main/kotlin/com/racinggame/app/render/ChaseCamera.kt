@@ -44,7 +44,8 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
         else {
             // Look along the road while the kart whirls around or its driver is out.
             val calm = kart.swirling || kart.straightening || kart.isOut
-            val off = wrapAngle(pose.yaw - kart.roadYaw).coerceIn(-0.8f, 0.8f)
+            // The sine is 0 straight ahead and straight back, so the view stays calm when driving the wrong way too.
+            val off = sin(pose.yaw - kart.roadYaw)
             val goal = if (calm) kart.roadYaw else pose.yaw - off * FOLLOWS_ROAD
             yaw = wrapAngle(yaw + wrapAngle(goal - yaw) * (1f - exp(-(if (calm) 3f else 5f) * seconds)))
         }
@@ -62,7 +63,7 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
         val behind = BEHIND + (BEHIND_IN_LOOP - BEHIND) * loop
         val up = UP + (UP_IN_LOOP - UP) * loop
         track.toWorld(pose.x - s * behind + c * wobble, up + lift + wobble, pose.z - c * behind - s * wobble, pose.sample, eye)
-        track.toWorld(pose.x + s * ahead, LOOK_UP - loop * 0.2f + lift, pose.z + c * ahead, pose.sample, target)
+        track.toWorld(pose.x + s * ahead, LOOK_UP - loop * 0.6f + lift, pose.z + c * ahead, pose.sample, target)
         camera.lookAt(
             eye[12].toDouble(), eye[13].toDouble(), eye[14].toDouble(),
             target[12].toDouble(), target[13].toDouble(), target[14].toDouble(),
