@@ -63,6 +63,11 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
             EventType.OUT -> repeat(8) { add(pose, 0f, 0f, 0.6f, 9f) }
             EventType.STUCK, EventType.UNSTUCK -> repeat(4) { add(pose, 0f, -1.6f, 0.28f, 6f) }
             EventType.PUNCH_HIT -> repeat(4) { add(pose, 0f, 0f, 0.3f, 7f) }
+            EventType.YANK, EventType.JACK, EventType.BOUNCED, EventType.POGO -> repeat(5) { add(pose, 0f, 0f, 0.32f, 7f) }
+            EventType.ANVIL_HIT -> repeat(10) { add(pose, 0f, 0f, 0.5f, 11f) }
+            EventType.BUBBLE_POP -> repeat(8) { add(pose, 0f, 0f, 0.22f, 12f, up = 3f, height = 1.4f) }
+            EventType.TUBA, EventType.TORNADO -> repeat(12) { add(pose, 0f, 0f, 0.4f, 16f, height = 1f) }
+            EventType.LICKED, EventType.IN_LOVE, EventType.HYPNOTISED, EventType.REMOTE, EventType.HOOKED -> repeat(4) { add(pose, 0f, 0.5f, 0.25f, 5f, height = 2.2f) }
             EventType.PICK_UP, EventType.CATCH -> repeat(4) { add(pose, 0f, 1f, 0.25f, 6f) }
             EventType.SWIRL -> repeat(5) { add(pose, 0f, 0f, 0.35f, 6f) }
             EventType.HONK -> repeat(3) { add(pose, 0f, 2f, 0.28f, 4f) }
@@ -80,6 +85,11 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
             return
         }
         if (kart.isOut) return
+        // A firework rocket leaves a thick trail.
+        if (kart.rocket > 0f && wait(kart, 0.025f, seconds)) {
+            add(pose, 0f, -2.5f, 0.45f, 2.5f, height = 1.7f)
+            return
+        }
         // A fight raises a cloud between the two drivers. It travels along with them.
         if (kart.fighting) {
             // Small and low, between the karts, so the hands and faces stay in sight.

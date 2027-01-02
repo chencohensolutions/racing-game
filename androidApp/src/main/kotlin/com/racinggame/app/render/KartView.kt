@@ -37,9 +37,15 @@ internal class KartView(engine: Engine, private val ground: Ground, model: Filam
 
     fun on(event: EventType) = puppet.on(event)
 
-    fun update(race: Race, kart: Kart, pose: KartPose, seconds: Float) {
+    /** [flat] is 1 for a kart that an anvil has pressed as flat as a pancake. */
+    fun update(race: Race, kart: Kart, pose: KartPose, seconds: Float, flat: Float = 0f) {
         driftYaw = ease(driftYaw, -kart.drift * 0.32f, 8f, seconds)
-        ground.place(root, matrix.set(pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw, pitch = pose.pitch, roll = if (kart.isOut) 0f else pose.roll), pose.sample)
+        val wide = 1f + 0.3f * flat
+        ground.place(
+            root,
+            matrix.set(pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw, pitch = pose.pitch, roll = if (kart.isOut) 0f else pose.roll, scaleX = wide, scaleY = 1f - 0.62f * flat, scaleZ = wide),
+            pose.sample,
+        )
         // A kart that tumbles turns around the middle of its weight.
         val roll = if (kart.isOut) pose.roll else 0f
         val up = if (kart.isOut) pose.middle - pose.y - KartPose.WEIGHT_UP * cos(roll) else 0f

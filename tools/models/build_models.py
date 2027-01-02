@@ -221,18 +221,6 @@ def puff():
     save("puff")
 
 
-def gift_box():
-    reset()
-    box((0, 0, 0), (.7, .7, .7), PURPLE, bevel=.2)
-    box((0, 0, 0), (.73, .2, .73), YELLOW, bevel=.1, steps=3)
-    box((0, 0, 0), (.2, .73, .73), YELLOW, bevel=.1, steps=3)
-    for side in (-1, 1):
-        ring((side * .26, 0, .9), .2, .09, YELLOW, rot=(HALF, side * .5, 0), around=16, across=7)
-    ball((0, 0, .78), .15, YELLOW, detail=8)
-    join("gift_box")
-    save("gift_box")
-
-
 def plunger():
     """A toilet plunger that flies with its cup first, and one metre of its rope, that the game stretches."""
     reset()
@@ -289,7 +277,271 @@ def glove():
     save("arm")
 
 
+# Gifts. Each fits in a ball of 0.85 around its middle, because it is shown inside a gift bubble.
+STEEL, DARK, BRASS = (.32, .34, .4), (.06, .06, .08), (1, .5, .04)
+SKY, STORM, FUR = (.35, .7, 1), (.2, .22, .3), (.8, .5, .2)
+EAR, HEART = (.3, .13, .04), (1, .05, .2)
+
+
+def heart_shape(at, size, colour):
+    x, y, z = at
+    for side in (-1, 1):
+        ball((x + side * .2 * size, y, z + .08 * size), (.3 * size, .24 * size, .46 * size), colour, rot=(0, side * .62, 0), detail=10)
+
+
+def gift(name, build, icons):
+    reset()
+    build()
+    join(name)
+    save(name)
+    if icons:
+        render_icon(name, icons)
+
+
+def pogo():
+    for k in range(6):
+        ring((0, 0, -.42 + k * .17), .3, .06, STEEL, rot=(.18, 0, k * 1.1), around=20, across=6)
+    can((0, 0, -.62), .4, .12, RED, bevel=.04)
+    can((0, 0, .62), .4, .12, RED, bevel=.04)
+    ball((0, 0, .74), (.2, .2, .1), YELLOW, detail=8)
+
+
+def umbrella():
+    cone((0, 0, .35), .85, .06, .5, RED, sides=16)
+    for k in range(8):
+        angle = k * math.tau / 8
+        ball((math.cos(angle) * .8, math.sin(angle) * .8, .1), .11, WHITE, detail=6)
+    ball((0, 0, .64), .09, YELLOW, detail=6)
+    can((0, 0, -.2), .045, 1.1, CREAM, bevel=.02, sides=10)
+    ring((.12, 0, -.75), .12, .045, CREAM, rot=(HALF, 0, 0), around=14, across=6)
+
+
+def rocket():
+    can((0, 0, 0), .24, .8, RED, rot=(HALF, 0, 0), bevel=.06)
+    for y in (-.18, .18):
+        can((0, y, 0), .25, .1, WHITE, rot=(HALF, 0, 0), bevel=.02)
+    ball((0, -.45, 0), (.24, .38, .24), YELLOW, detail=10)
+    for k in range(3):
+        angle = k * math.tau / 3 + HALF
+        box((math.cos(angle) * .3, .33, math.sin(angle) * .3), (.05, .16, .14), BLUE, rot=(0, -angle + HALF, 0), bevel=.03, steps=2)
+    can((0, .62, -.2), .03, .7, CREAM, rot=(HALF, 0, 0), bevel=.01, sides=8)
+    ball((0, .45, 0), (.14, .1, .14), ORANGE, detail=7)
+
+
+def anvil():
+    box((0, 0, -.42), (.5, .32, .13), DARK, bevel=.06)
+    box((0, 0, -.12), (.26, .2, .24), DARK, bevel=.08)
+    box((.02, 0, .24), (.56, .32, .17), STEEL, bevel=.07)
+    ball((-.66, 0, .27), (.34, .2, .13), STEEL, detail=9)
+    box((.5, 0, .2), (.16, .3, .12), STEEL, bevel=.05)
+
+
+def rain_cloud():
+    for x, z, r in ((0, .15, .5), (-.5, .02, .36), (.5, .05, .38), (.18, .38, .36)):
+        ball((x, 0, z), (r, r * .8, r), STORM, detail=10)
+    eye((-.2, -.36, .2), .13, (.1, -1, -.3))
+    eye((.2, -.36, .2), .13, (-.1, -1, -.3))
+    for side in (-1, 1):
+        box((side * .2, -.42, .37), (.13, .04, .035), DARK, rot=(0, side * .45, 0), bevel=.02, steps=2)
+    for x, z in ((-.4, -.5), (0, -.62), (.4, -.48), (-.2, -.78), (.22, -.82)):
+        ball((x, 0, z), (.06, .06, .11), SKY, detail=6)
+
+
+def trampoline():
+    ring((0, 0, 0), .72, .1, BLUE, around=28, across=8)
+    ball((0, 0, 0), (.66, .66, .03), DARK, detail=10)
+    for k in range(8):
+        angle = k * math.tau / 8
+        ball((math.cos(angle) * .72, math.sin(angle) * .72, .02), (.13, .13, .1), YELLOW, rot=(0, 0, angle), detail=6)
+    for k in range(4):
+        angle = k * math.tau / 4 + .78
+        can((math.cos(angle) * .66, math.sin(angle) * .66, -.16), .05, .32, GREY, bevel=.02, sides=8)
+
+
+def soap():
+    ring((0, 0, .25), .3, .05, PINK, rot=(HALF, 0, 0), around=20, across=6)
+    can((0, 0, -.38), .045, .68, PINK, bevel=.02, sides=10)
+    for x, z, r in ((.45, .5, .2), (-.42, .62, .13), (.5, 0, .1), (-.55, .2, .16)):
+        ball((x, 0, z), r, (.75, .92, 1), detail=8)
+
+
+def tuba():
+    cone((0, 0, .52), .14, .62, .55, BRASS, sides=20)
+    ring((0, 0, .78), .6, .05, BRASS, around=24, across=6)
+    can((0, 0, .1), .13, .5, BRASS, bevel=.04, sides=12)
+    ring((0, 0, -.3), .36, .12, BRASS, rot=(HALF, 0, 0), around=22, across=8)
+    for x in (-.12, 0, .12):
+        can((x, -.16, -.3), .045, .22, GREY, bevel=.02, sides=8)
+        ball((x, -.16, -.17), .06, WHITE, detail=5)
+    can((.36, 0, .2), .05, .5, BRASS, bevel=.02, sides=8)
+    ball((.36, 0, .47), (.08, .08, .05), GREY, detail=6)
+
+
+def glasses():
+    for side in (-1, 1):
+        x = side * .42
+        can((x, 0, 0), .36, .06, WHITE, rot=(HALF, 0, 0), bevel=.02, sides=24)
+        ring((x, 0, 0), .37, .06, PURPLE, rot=(HALF, 0, 0), around=24, across=6)
+        for radius in (.27, .15):
+            ring((x, -.04, 0), radius, .03, DARK, rot=(HALF, 0, 0), around=20, across=5)
+        ball((x, -.04, 0), .06, DARK, detail=6)
+        box((side * .86, .22, 0), (.04, .24, .04), PURPLE, bevel=.02, steps=2)
+    can((0, 0, .05), .04, .18, PURPLE, rot=(0, HALF, 0), bevel=.01, sides=8)
+
+
+def remote():
+    box((0, 0, -.2), (.3, .13, .42), DARK, bevel=.09)
+    can((.16, 0, .45), .025, .55, GREY, bevel=.01, sides=8)
+    ball((.16, 0, .74), .08, RED, detail=7)
+    ball((-.08, -.13, -.05), (.13, .06, .13), RED, detail=8)
+    for x, z in ((-.14, -.38), (.12, -.38), (.12, -.14)):
+        ball((x, -.13, z), (.06, .04, .06), YELLOW, detail=6)
+    for k in range(3):
+        ring((.16, 0, .74), .16 + k * .1, .018, WHITE, rot=(HALF, 0, 0), around=20, across=4)
+
+
+def rod():
+    can((-.1, 0, 0), .04, 1.5, BUN, rot=(0, .7, 0), bevel=.015, sides=8)
+    can((-.5, 0, -.48), .065, .34, DARK, rot=(0, .7, 0), bevel=.02, sides=10)
+    can((-.36, -.09, -.22), .13, .08, GREY, rot=(HALF, 0, 0), bevel=.02, sides=14)
+    can((.4, 0, .17), .012, .84, WHITE, bevel=.002, sides=5)
+    ball((.4, 0, -.18), .09, RED, detail=7)
+    ring((.4, 0, -.36), .08, .025, GREY, rot=(HALF, 0, 0), around=12, across=5)
+
+
+def potion():
+    heart_shape((0, 0, -.12), 1.35, PINK)
+    can((0, 0, .52), .12, .24, WHITE, bevel=.03, sides=12)
+    can((0, 0, .7), .14, .14, BUN, bevel=.04, sides=12)
+    heart_shape((.1, -.3, -.02), .38, HEART)
+
+
+def jack():
+    box((0, 0, -.32), (.42, .42, .36), TEAL, bevel=.1)
+    box((0, 0, -.32), (.44, .12, .38), YELLOW, bevel=.05, steps=3)
+    box((0, .4, .2), (.42, .05, .36), TEAL, rot=(-.5, 0, 0), bevel=.04, steps=2)
+    for k in range(3):
+        ring((0, 0, .12 + k * .13), .16, .04, STEEL, rot=(.2, 0, k), around=14, across=5)
+    ball((0, -.02, .62), .22, RED, detail=10)
+    ball((0, -.2, .6), (.12, .08, .1), RED, detail=7)
+    can((.5, 0, -.3), .03, .2, GREY, rot=(0, HALF, 0), bevel=.01, sides=8)
+    ball((.62, 0, -.22), .07, YELLOW, detail=6)
+
+
+def tornado():
+    rng = random.Random(3)
+    for k in range(7):
+        t = k / 6
+        radius = .12 + t * .55
+        ring((math.sin(k * 1.3) * .07 * k / 3, math.cos(k * 1.3) * .07 * k / 3, -.72 + t * 1.36), radius, .09 + t * .05,
+             (.5 + t * .2, .56 + t * .2, .68 + t * .2), around=22, across=7)
+    for _ in range(7):
+        angle = rng.uniform(0, math.tau)
+        height = rng.uniform(-.4, .6)
+        radius = .3 + (height + .72) / 1.36 * .55
+        box((math.cos(angle) * radius, math.sin(angle) * radius, height), (.07, .05, .03), rng.choice((BUN, GREEN, RED)),
+            rot=(rng.uniform(0, 3), rng.uniform(0, 3), 0), bevel=.02, steps=2)
+
+
+def dog():
+    """A stray puppy that sits up with its arms wide open, ready to hug somebody."""
+    ball((0, .08, -.3), (.34, .36, .42), FUR)
+    ball((0, -.1, -.26), (.22, .2, .3), CREAM, detail=10)
+    ball((0, -.06, .3), .36, FUR)
+    ball((0, -.36, .2), (.2, .2, .16), CREAM, detail=10)
+    ball((0, -.55, .27), (.08, .06, .06), DARK, detail=7)
+    ball((0, -.47, .08), (.08, .14, .03), TONGUE, rot=(.5, 0, 0), detail=7)
+    for side in (-1, 1):
+        eye((side * .15, -.32, .42), .09, (side * .1, -1, .15))
+        ball((side * .36, 0, .3), (.1, .17, .3), EAR, rot=(0, side * .35, 0), detail=9)
+        # Arms out to the sides and forwards, and hind paws on the ground.
+        ball((side * .42, -.22, -.12), (.26, .11, .11), FUR, rot=(0, side * -.35, side * .5), detail=8)
+        ball((side * .6, -.36, -.02), .1, CREAM, detail=7)
+        ball((side * .24, -.22, -.68), (.13, .2, .09), CREAM, detail=8)
+    ball((0, .42, -.36), (.07, .07, .24), FUR, rot=(-.7, 0, 0), detail=7)
+    ball((.12, -.1, .56), (.16, .14, .1), EAR, detail=7)
+
+
+def heart():
+    heart_shape((0, 0, 0), 1, HEART)
+
+
+def bubble():
+    ball((0, 0, 0), 1, (1, 1, 1), detail=12)
+
+
+def line():
+    can((0, -.5, 0), .02, 1, WHITE, rot=(HALF, 0, 0), bevel=.002, sides=5)
+
+
+def render_icon(name, folder):
+    """A small picture of the newest model for the buttons, on nothing."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 24
+    scene.cycles.use_denoising = False
+    scene.render.film_transparent = True
+    scene.render.resolution_x = scene.render.resolution_y = 128
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.view_settings.view_transform = "Standard"
+    world = bpy.data.worlds.new("sky")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (1, 1, 1, 1)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = .9
+    scene.world = world
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    sun.data.energy = 3
+    sun.rotation_euler = (.7, .2, .5)
+    scene.collection.objects.link(sun)
+    camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
+    camera.data.type = "ORTHO"
+    camera.data.ortho_scale = 1.95
+    camera.location = (2.2, -4, 1.6)
+    camera.rotation_euler = (Vector((0, 0, 0)) - camera.location).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    scene.render.filepath = os.path.join(folder, name + ".png")
+    bpy.ops.render.render(write_still=True)
+
+
+def old_gift(name, icons):
+    """A picture for the button of a model that exists already."""
+    if not icons:
+        return
+    reset()
+    bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, name + ".glb"))
+    for obj in bpy.data.objects:
+        if obj.type == "MESH":
+            obj.data.materials.clear()
+            obj.data.materials.append(toy_material())
+            # Centred and shrunk to the size of the other gifts.
+            obj.scale = (.85, .85, .85) if name == "plunger" else (.62, .62, .62)
+            obj.location = (0, -.55, 0) if name == "plunger" else (0, 0, -.62)
+    render_icon("gift_" + name, icons)
+
+
+def gifts(icons):
+    if icons:
+        os.makedirs(icons, exist_ok=True)
+    for name, build in (("pogo", pogo), ("umbrella", umbrella), ("rocket", rocket), ("anvil", anvil), ("cloud", rain_cloud),
+                        ("trampoline", trampoline), ("bubble", soap), ("tuba", tuba), ("glasses", glasses), ("remote", remote),
+                        ("rod", rod), ("potion", potion), ("jack", jack), ("tornado", tornado), ("dog", dog)):
+        gift("gift_" + name, build, icons)
+    for name, build in (("heart", heart), ("bubble", bubble), ("line", line)):
+        gift(name, build, None)
+    old_gift("plunger", icons)
+    old_gift("toilet", icons)
+
+
+
+
 os.makedirs(OUT, exist_ok=True)
+# With a second folder, pictures of the gifts for the buttons are made too. With "gifts" as the third word, only the gifts.
+ICONS = sys.argv[2] if len(sys.argv) > 2 else None
+if "gifts" in sys.argv[3:]:
+    gifts(ICONS)
+    sys.exit()
 tree("tree_green", GREEN)
 tree("tree_lime", LIME)
 donut_arch()
@@ -298,7 +550,7 @@ hill()
 ice_cream()
 cupcake()
 puff()
-gift_box()
 plunger()
 toilet()
 glove()
+gifts(ICONS)

@@ -12,29 +12,21 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Gift boxes, plungers on ropes, toilets and boxing gloves on springs. */
+/** Plungers on ropes, toilets and boxing gloves on springs. The gift bubbles are in [GiftsView]. */
 internal class WeaponsView(private val ground: Ground, models: Models, weapons: Weapons, kartCount: Int) {
     private fun Models.roots(name: String, count: Int, shadows: Boolean = true) = loadMany(name, count, shadows).map { it.root }.toIntArray()
 
-    private val boxes = models.roots("gift_box", weapons.boxes.size)
     private val plungers = models.roots("plunger", weapons.plungers.size)
     private val held = models.roots("plunger", kartCount)
     private val ropes = models.roots("rope", ROPES * PIECES, shadows = false)
     private val toilets = models.roots("toilet", weapons.toilets.size)
     private val gloves = models.roots("glove", kartCount)
     private val arms = models.roots("arm", kartCount, shadows = false)
-    private val boxSize = FloatArray(boxes.size)
     private val matrix = Transform()
     private var clock = 0f
 
     fun update(weapons: Weapons, karts: List<Kart>, poses: List<KartPose>, seconds: Float) {
         clock += seconds
-        for (i in boxes.indices) {
-            val box = weapons.boxes[i]
-            boxSize[i] = ease(boxSize[i], if (box.isThere) 1f else 0f, if (box.isThere) 7f else 25f, seconds)
-            if (boxSize[i] < 0.03f) ground.hide(boxes[i])
-            else ground.place(boxes[i], matrix.set(box.x, 1.25f + sin(clock * 2.6f + i) * 0.18f, box.z, yaw = clock * 1.4f + i, scaleX = boxSize[i]), box.sample)
-        }
         for (i in plungers.indices) {
             val plunger = weapons.plungers[i]
             if (!plunger.active) ground.hide(plungers[i])

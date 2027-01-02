@@ -145,6 +145,7 @@ private fun Hud(game: RaceGame) {
             }
         }
         DriveButtons(game, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
+        MoreGifts(game, Modifier.align(Alignment.BottomEnd).padding(end = 226.dp, bottom = 157.dp))
     }
 }
 

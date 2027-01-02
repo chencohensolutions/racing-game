@@ -92,6 +92,7 @@ class RaceRenderer(
     private lateinit var puffs: Puffs
     private lateinit var water: Puffs
     private lateinit var weapons: WeaponsView
+    private lateinit var gifts: GiftsView
 
     private var pointer = 0
     private val pointerPlace = Transform()
@@ -119,6 +120,7 @@ class RaceRenderer(
         toLoad += { puffs = Puffs(ground, models.loadMany("puff", PUFFS, shadows = false)) }
         toLoad += { water = Puffs(ground, models.loadMany("drop", DROPS, shadows = false)) }
         toLoad += { weapons = WeaponsView(ground, models, game.race.weapons, kartCount) }
+        toLoad += { gifts = GiftsView(ground, models, game.race) }
 
         game.onEvent = ::onEvent
         game.ready = false
@@ -194,12 +196,14 @@ class RaceRenderer(
         val own = game.playerKart
         for (i in karts.indices) {
             val inTheWay = i != game.player && i != own.fightWith && i < session.poses.size && chase.hides(session.poses[game.player], session.poses[i])
-            if (i < session.race.karts.size && !inTheWay) karts[i].update(session.race, session.race.karts[i], session.poses[i], seconds) else karts[i].hide()
+            if (i < session.race.karts.size && !inTheWay) karts[i].update(session.race, session.race.karts[i], session.poses[i], seconds, gifts.flatness(i)) else karts[i].hide()
         }
         puffs.update(session.race.karts, session.poses, karts, seconds)
         water.fade(seconds)
-        for (kart in session.race.karts) if (kart.wetness > 0f && ++dripping % 5 == 0) water.spray(session.poses[kart.id], 1)
+        // Water drips off a wet kart, rain falls on one under a cloud, and a licked one is slobbered on.
+        for (kart in session.race.karts) if ((kart.wetness > 0f || kart.rained > 0f || kart.licked > 0f) && ++dripping % 5 == 0) water.spray(session.poses[kart.id], 1)
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
+        gifts.update(session.race, session.poses, seconds)
         showNextGate(seconds)
         chase.update(game.playerKart, session.poses[game.player], seconds)
     }

@@ -31,6 +31,12 @@ internal class Models(private val engine: Engine, private val scene: Scene, priv
     private val kartMaterial: Material = files.readBuffer("materials/kart.filamat").let { Material.Builder().payload(it, it.remaining()).build(engine) }
     private val kartLook: MaterialInstance = kartMaterial.createInstance("karts").apply { setParameter("reflectance", 0.5f) }
 
+    /** Clear, for gift bubbles and soap bubbles. */
+    private val bubbleMaterial: Material = files.readBuffer("materials/bubble.filamat").let { Material.Builder().payload(it, it.remaining()).build(engine) }
+    private val bubbleLook: MaterialInstance = bubbleMaterial.createInstance("bubbles").apply { setParameter("tint", 0.75f, 0.92f, 1f) }
+
+    fun loadBubbles(name: String, count: Int): List<FilamentInstance> = loadMany(name, count, shadows = false, look = bubbleLook)
+
     fun load(name: String, shadows: Boolean = true, look: MaterialInstance? = null): FilamentAsset {
         val asset = checkNotNull(loader.createAsset(files.readBuffer("models/$name.glb"))) { "Cannot read $name" }
         finish(asset, shadows, look)
@@ -83,6 +89,8 @@ internal class Models(private val engine: Engine, private val scene: Scene, priv
         materials.destroy()
         engine.destroyMaterialInstance(kartLook)
         engine.destroyMaterial(kartMaterial)
+        engine.destroyMaterialInstance(bubbleLook)
+        engine.destroyMaterial(bubbleMaterial)
     }
 
     companion object {

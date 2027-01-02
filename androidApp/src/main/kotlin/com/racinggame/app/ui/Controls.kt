@@ -1,9 +1,14 @@
 package com.racinggame.app.ui
 
-import android.graphics.Paint
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -138,8 +143,28 @@ internal fun RoundButton(
     }
 }
 
-/** Phones before Android 12 have no picture of a plunger. */
-private val PLUNGER = if (Paint().hasGlyph("🪠")) "🪠" else "🧲"
+/** The gifts behind the oldest one, in a row that grows to the left of the buttons. Any of them can be tapped. */
+@Composable
+internal fun MoreGifts(game: RaceGame, modifier: Modifier) {
+    val gifts = game.gifts
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        for (slot in gifts.size - 1 downTo 1) GiftButton(gifts[slot], 46.dp, Modifier) { game.useGift(slot) }
+    }
+}
+
+/** A round button with the picture of a gift. Without a gift it is an empty, faded place for one. */
+@Composable
+private fun GiftButton(item: Item, size: Dp, modifier: Modifier, onUse: () -> Unit) {
+    val files = LocalContext.current.assets
+    val picture = remember(item) {
+        if (item == Item.NONE) null
+        else files.open("icons/gift_${item.name.lowercase()}.png").use { BitmapFactory.decodeStream(it) }.asImageBitmap()
+    }
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        RoundButton("", if (item == Item.NONE) Ink.faded else Ink.cream, size, 12.sp, label = if (item == Item.NONE) "No gift" else "Use ${item.name.lowercase()}") { if (it && item != Item.NONE) onUse() }
+        if (picture != null) Image(picture, null, Modifier.size(size * 0.8f).offset(y = (-3).dp))
+    }
+}
 
 @Composable
 internal fun DriveButtons(game: RaceGame, modifier: Modifier) {
@@ -150,15 +175,8 @@ internal fun DriveButtons(game: RaceGame, modifier: Modifier) {
             if (game.fighting) Ink.yellow else if (game.plungerComes) Ink.green else if (game.punchReady) Ink.red else Ink.faded,
             76.dp, 18.sp, Modifier.align(Alignment.BottomStart), if (game.fighting || game.plungerComes) Ink.dark else Ink.cream, label = "Punch",
         ) { if (it) game.punch() }
-        val (text, colour) = when (game.item) {
-            Item.NONE -> "🎁" to Ink.faded
-            Item.PLUNGER -> "$PLUNGER${game.itemUses}" to Ink.green
-            Item.TOILET -> "🚽${game.itemUses}" to Ink.blue
-        }
-        RoundButton(
-            text, colour, 74.dp, 22.sp,
-            Modifier.align(Alignment.TopEnd).offset(x = (-10).dp), label = "Use item",
-        ) { if (it) game.useItem() }
+        // The oldest gift is the big button. The others wait in [MoreGifts].
+        GiftButton(game.gifts.firstOrNull() ?: Item.NONE, 74.dp, Modifier.align(Alignment.TopEnd).offset(x = (-10).dp)) { game.useGift(0) }
         RoundButton("BOOST", Ink.yellow, 96.dp, 23.sp, Modifier.align(Alignment.BottomEnd), meter = { game.meter }) { game.boost = it }
     }
 }

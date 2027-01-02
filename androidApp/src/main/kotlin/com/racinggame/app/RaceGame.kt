@@ -58,14 +58,14 @@ class RaceGame(context: Context) {
     var boost = false
     private var honk = false
     private var punch = false
-    private var useItem = false
+    private var useSlot = -1
 
     // What the HUD shows.
     var place by mutableIntStateOf(race.karts.size); private set
     var lap by mutableIntStateOf(1); private set
     var meter by mutableFloatStateOf(0f); private set
-    var item by mutableStateOf(Item.NONE); private set
-    var itemUses by mutableIntStateOf(0); private set
+    /** The gifts the player has gathered, oldest first. */
+    var gifts by mutableStateOf(emptyList<Item>()); private set
     var plungerComes by mutableStateOf(false); private set
     var punchReady by mutableStateOf(true); private set
 
@@ -111,8 +111,9 @@ class RaceGame(context: Context) {
         punch = true
     }
 
-    fun useItem() {
-        useItem = true
+    /** Uses one of the gathered gifts, counted from 0. */
+    fun useGift(slot: Int) {
+        useSlot = slot
     }
 
     /** Back to the lap after a wrong turn. */
@@ -189,11 +190,11 @@ class RaceGame(context: Context) {
         if (screen == Screen.RACE) {
             if (paused && !isOnline) return 0f
             if (steer != 0f) showSteeringHint = false
-            session.setPlayerInput(player, steer, boost, honk, punch, useItem)
+            session.setPlayerInput(player, steer, boost, honk, punch, useSlot = useSlot)
         }
         honk = false
         punch = false
-        useItem = false
+        useSlot = -1
         session.advance(frameSeconds)
         readEvents()
         refreshHud(frameSeconds)
@@ -232,6 +233,19 @@ class RaceGame(context: Context) {
                 EventType.STUCK -> if (kart == player) showBanner("Plunged!", 0.9f)
                 EventType.CATCH -> if (kart == player) showBanner("Pinned it!", 0.9f)
                 EventType.YANK -> if (kart == player) showBanner("Yanked!", 1.1f)
+                EventType.NO_TARGET -> if (kart == player) showBanner("Nobody in reach", 0.8f)
+                EventType.ANVIL -> if (kart == player) showBanner("Look up!", 0.9f)
+                EventType.ANVIL_HIT -> if (kart == player) showBanner("Flattened!", 1.2f)
+                EventType.RAINED -> if (kart == player) showBanner("Rain cloud!", 1f)
+                EventType.BOUNCED -> if (kart == player) showBanner("Boing!", 0.8f)
+                EventType.BUBBLE_POP -> if (kart == player) showBanner("Pop!", 0.7f)
+                EventType.HYPNOTISED -> if (kart == player) showBanner("Left is right!", 1.4f)
+                EventType.REMOTE -> if (kart == player) showBanner("Remote controlled!", 1.4f) else if (playerKart.steers == kart && playerKart.steering > 0f) showBanner("You steer ${Racers.all[kart].name}!", 1.4f)
+                EventType.HOOKED -> if (kart == player) showBanner("Gift stolen!", 1f)
+                EventType.IN_LOVE -> if (kart == player) showBanner("In love!", 1.4f)
+                EventType.JACK -> if (kart == player) showBanner("Jack in the box!", 1.2f)
+                EventType.LICKED -> if (kart == player) showBanner("Honk to shoo the dog!", 1.6f)
+                EventType.DOG_HOME -> if (kart == player) showBanner("Good dog!", 0.8f)
                 EventType.SPLASH -> if (kart == player) showBanner("Flushed!", 0.9f)
                 EventType.PUNCH_HIT -> if (kart == player) showBanner("Ouch!", 0.7f)
                 EventType.SWIRL -> if (kart == player) showBanner("Wheee!", 0.9f)
@@ -264,9 +278,9 @@ class RaceGame(context: Context) {
             arrow = wrapAngle(atan2(layout.track.x[at] - kart.x, layout.track.z[at] - kart.z) - kart.yaw)
             if (frames % 2 == 0) mapTick++
         }
-        wetness = playerKart.wetness
-        item = playerKart.item
-        itemUses = playerKart.itemUses
+        // A dog's tongue is as wet as a toilet.
+        wetness = maxOf(playerKart.wetness, if (playerKart.licked > 0f) 0.8f else 0f)
+        if (gifts.size != playerKart.giftCount || gifts.indices.any { gifts[it] != playerKart.gift(it) }) gifts = List(playerKart.giftCount) { playerKart.gift(it) }
         punchReady = playerKart.punchWait <= 0f
         fighting = playerKart.fighting
         if (fighting) {
