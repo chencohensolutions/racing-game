@@ -191,7 +191,11 @@ class RaceRenderer(
             shownSession = session
             chase.restart()
         }
-        for (i in karts.indices) if (i < session.race.karts.size) karts[i].update(session.race, session.race.karts[i], session.poses[i], seconds) else karts[i].hide()
+        val own = game.playerKart
+        for (i in karts.indices) {
+            val inTheWay = i != game.player && i != own.fightWith && i < session.poses.size && chase.hides(session.poses[game.player], session.poses[i])
+            if (i < session.race.karts.size && !inTheWay) karts[i].update(session.race, session.race.karts[i], session.poses[i], seconds) else karts[i].hide()
+        }
         puffs.update(session.race.karts, session.poses, karts, seconds)
         water.fade(seconds)
         for (kart in session.race.karts) if (kart.wetness > 0f && ++dripping % 5 == 0) water.spray(session.poses[kart.id], 1)

@@ -33,6 +33,9 @@ class Track(
 
     internal val shape: TrackShape
 
+    /** The ramps that karts fly off. */
+    internal val jumps: List<Jump> = reliefs.filterIsInstance<Jump>()
+
     init {
         require(controlPoints.size % 2 == 0 && controlPoints.size >= 8) { "A track needs at least 4 points" }
         val points = controlPoints.size / 2

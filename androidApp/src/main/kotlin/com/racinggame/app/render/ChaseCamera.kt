@@ -35,6 +35,21 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
     private val target = FloatArray(16)
     private var started = false
 
+    /**
+     * True for a kart that drives between the fight camera and the two fighters. It is left out of the picture
+     * for that moment, because the fight is what the player wants to see.
+     */
+    fun hides(own: KartPose, other: KartPose): Boolean {
+        if (fight < 0.3f) return false
+        val s = sin(yaw)
+        val c = cos(yaw)
+        val dx = other.x - own.x
+        val dz = other.z - own.z
+        val ahead = dx * s + dz * c
+        val beside = dx * c - dz * s - fightSide * HALF_GAP
+        return ahead > 2f && ahead < FIGHT_AWAY + 5f && kotlin.math.abs(beside) < 2.4f + ahead * 0.6f
+    }
+
     fun bump() {
         shake = 1f
     }
@@ -64,7 +79,7 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
         }
         val fighting = kart.fighting && !kart.isOut
         if (fighting) fightSide = kart.fightSide
-        fight = ease(fight, if (fighting) 1f else 0f, if (fighting) 8f else 6f, seconds)
+        fight = ease(fight, if (fighting) 1f else 0f, if (fighting) 5.5f else 5f, seconds)
         field = if (fighting) ease(field, FIELD_FIGHT, 8f, seconds) else ease(field, if (kart.boosting) FIELD_BOOST else FIELD, if (fight > 0.02f) 6f else 2f, seconds)
         shake = ease(shake, 0f, 7f, seconds)
 
@@ -119,9 +134,9 @@ internal class ChaseCamera(private val camera: Camera, private val track: Track)
 
         /** The fight is seen closer, from the front, at the height of the drivers' heads. */
         const val FIELD_FIGHT = 46f
-        const val FIGHT_AWAY = 6.8f
-        const val FIGHT_UP = 2.9f
-        const val FIGHT_LOOK_UP = 1.9f
+        const val FIGHT_AWAY = 7.2f
+        const val FIGHT_UP = 3.9f
+        const val FIGHT_LOOK_UP = 1.7f
 
         /** Half of what fighting karts keep between them. */
         const val HALF_GAP = 1.3f

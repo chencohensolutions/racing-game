@@ -91,7 +91,9 @@ internal object Chassis {
         }
 
         val h = dt / PARTS
-        val gravity = KartRules.GRAVITY + if (kart.inLoop) LOOP_PRESS else 0f
+        // An open umbrella carries most of a kart that falls.
+        val gliding = kart.umbrella > 0f && kart.riseSpeed < 0f && kart.height > 0.4f
+        val gravity = (KartRules.GRAVITY + if (kart.inLoop) LOOP_PRESS else 0f) * if (gliding) Gifts.UMBRELLA_WEIGHT else 1f
         var carried = 0f
         var carriedInFront = 0f
         var hardest = 0f

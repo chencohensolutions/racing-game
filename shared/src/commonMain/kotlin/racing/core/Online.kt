@@ -39,7 +39,7 @@ internal class InputLog {
         if (input.boost) button = button or 1
         if (input.honk) button = button or 2
         if (input.punch) button = button or 4
-        if (input.useItem) button = button or 8
+        button = button or ((input.useSlot + 1) shl 4)
         put(tick, (input.steer * 100).roundToInt(), button)
     }
 
@@ -52,7 +52,7 @@ internal class InputLog {
         val button = button(tick)
         into.set(steer(tick) / 100f, button and 1 != 0, button and 2 != 0)
         into.punch = button and 4 != 0
-        into.useItem = button and 8 != 0
+        into.useSlot = ((button and 0xf0) shr 4) - 1
     }
 
     private companion object {
@@ -96,7 +96,7 @@ class HostSession internal constructor(race: Race, private val raceNumber: Int, 
         // A tap that came too late for its own step still counts.
         if (guest.lateTaps and 2 != 0) input.honk = true
         if (guest.lateTaps and 4 != 0) input.punch = true
-        if (guest.lateTaps and 8 != 0) input.useItem = true
+        if (guest.lateTaps and 0xf0 != 0) input.useSlot = ((guest.lateTaps and 0xf0) shr 4) - 1
         guest.lateTaps = 0
         race.inputs[guest.kart].copyFrom(input)
     }
@@ -113,7 +113,8 @@ class HostSession internal constructor(race: Race, private val raceNumber: Int, 
             if (t > tick + 200) continue
             guest.log.put(t, steer, button)
             if (t > tick) continue
-            guest.lateTaps = guest.lateTaps or button
+            // Taps add up. Of the gifts, the last one that was tapped counts.
+            guest.lateTaps = (guest.lateTaps or button) and 0x0f or (if (button and 0xf0 != 0) button and 0xf0 else guest.lateTaps and 0xf0)
             guest.latest.set(steer / 100f, button and 1 != 0, false)
         }
     }

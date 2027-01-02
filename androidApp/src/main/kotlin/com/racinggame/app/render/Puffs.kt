@@ -81,8 +81,9 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
         }
         if (kart.isOut) return
         // A fight raises a cloud between the two drivers. It travels along with them.
-        if (kart.fighting && wait(kart, 0.07f, seconds)) {
-            add(pose, kart.fightSide * 1.3f, 0.1f, 0.42f, 3.5f, height = 1.9f, along = kart.speed)
+        if (kart.fighting) {
+            // Small and low, between the karts, so the hands and faces stay in sight.
+            if (wait(kart, 0.11f, seconds)) add(pose, kart.fightSide * 1.3f, -0.3f, 0.2f, 2.5f, height = 1.1f, along = kart.speed)
             return
         }
         var most = 0f

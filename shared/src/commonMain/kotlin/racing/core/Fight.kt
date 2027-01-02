@@ -107,12 +107,15 @@ internal class Fights(private val race: Race, seed: Int) {
         val side = sign(beside(winner, loser))
         val pushX = cos(winner.yaw) * side * SHOVE
         val pushZ = -sin(winner.yaw) * side * SHOVE
-        loser.vx += pushX
-        loser.vz += pushZ
-        Collision.jolt(loser, pushX, pushZ, winner.id)
-        // Whoever shoves is pushed back, but sits firmly.
-        winner.vx -= pushX * BRACED
-        winner.vz -= pushZ * BRACED
+        // A soap bubble takes the shove.
+        if (!race.gifts.blocks(loser)) {
+            loser.vx += pushX
+            loser.vz += pushZ
+            Collision.jolt(loser, pushX, pushZ, winner.id)
+            // Whoever shoves is pushed back, but sits firmly.
+            winner.vx -= pushX * BRACED
+            winner.vz -= pushZ * BRACED
+        }
         loser.show(Face.DIZZY, 1f)
         winner.show(Face.SMUG, 1.3f)
         winner.boostMeter = minOf(1f, winner.boostMeter + PRIZE)

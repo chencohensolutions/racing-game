@@ -6,13 +6,78 @@ import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** What a gift box can hold. */
-enum class Item(val uses: Int) { NONE(0), PLUNGER(2), TOILET(2) }
+/** What a gift bubble can hold. Every one is good for one use. */
+enum class Item {
+    NONE, PLUNGER, TOILET,
 
-/** A gift box on the road. After somebody takes it, a new one appears in the same place a little later. */
-class GiftBox(val x: Float, val z: Float, val sample: Int) {
+    /** Jump when you like. */
+    POGO,
+
+    /** Fall slowly and fly far. */
+    UMBRELLA,
+
+    /** Very fast, straight ahead. */
+    ROCKET,
+
+    /** Falls on the leader and flattens them. */
+    ANVIL,
+
+    /** Rains on the kart ahead, so its road is wet. */
+    CLOUD,
+
+    /** Left on the road. Whoever drives on it flies. */
+    TRAMPOLINE,
+
+    /** A soap bubble that takes one hit. */
+    BUBBLE,
+
+    /** Blows everybody close aside. */
+    TUBA,
+
+    /** The kart ahead steers the wrong way round. */
+    GLASSES,
+
+    /** You steer the kart ahead. */
+    REMOTE,
+
+    /** Fishes a gift out of a kart ahead. */
+    ROD,
+
+    /** Somebody falls in love with you and stays behind you. */
+    POTION,
+
+    /** Looks like a gift, and punches whoever takes it. */
+    JACK,
+
+    /** Spins everybody close. */
+    TORNADO,
+
+    /**
+     * A dog that runs to the kart ahead and hugs and licks its driver, who is slow and can hardly steer meanwhile.
+     * It is the only gift that is in no bubble: stray dogs wait beside the road for somebody to take them along.
+     */
+    DOG,
+}
+
+/**
+ * A clear bubble with one gift in it, which everybody can see from far away. Most stand beside the road, so a gift
+ * costs some speed, and a few hang in the air behind a ramp. After somebody takes it, another gift appears there.
+ */
+class GiftBox internal constructor(
+    val x: Float,
+    val z: Float,
+    val sample: Int,
+    /** Metres above the ground that a kart has to be to reach it. 0 for one that stands on the ground. */
+    val height: Float,
+    /** Height of the ramp under it, in a town. */
+    internal val floor: Float,
+    /** True for a stray dog that waits here, in no bubble. Another one comes when it was taken along. */
+    val isStray: Boolean = false,
+) {
     internal var wait = 0f
+    var item = Item.NONE; internal set
     val isThere: Boolean get() = wait <= 0f
+    val isInTheAir: Boolean get() = height > 0f
 }
 
 /**
@@ -95,14 +160,50 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
 
     init {
         val track = race.track
-        val rows = (track.length / BOX_ROW_EVERY).toInt()
-        boxes = (0 until rows).flatMap { row ->
-            val i = track.indexAt((row + 0.6f) * track.length / rows)
-            BOX_OFFSETS.map { share ->
-                val offset = share * track.halfWidth
-                GiftBox(track.x[i] + track.dirZ[i] * offset, track.z[i] - track.dirX[i] * offset, i)
+        val all = mutableListOf<GiftBox>()
+        fun add(distance: Float, offset: Float, height: Float, stray: Boolean = false) {
+            val i = track.indexAt(distance)
+            val x = track.x[i] + track.dirZ[i] * offset
+            val z = track.z[i] - track.dirX[i] * offset
+            all += GiftBox(x, z, i, height, track.rampAt(x, z, i), stray)
+        }
+        val rows = (track.length / BOX_EVERY).toInt()
+        for (row in 0 until rows) {
+            val distance = (row + 0.6f) * track.length / rows
+            val i = track.indexAt(distance)
+            // Ramps get their own, in the air.
+            if (track.isLoop(i) || track.jumps.any { distance > it.at - 10f && distance < it.at + it.length + 30f }) continue
+            val side = if (row % 2 == 0) 1f else -1f
+            val stray = row % STRAY_EVERY == 2
+            val town = track.town
+            if (town == null) {
+                // On the grass, or on the edge of the road where rails leave no grass.
+                val offset = if (track.isOpen(i)) track.halfWidth + BOX_BESIDE else minOf(track.halfWidth * 0.8f, track.limit(i) - 1.5f)
+                add(distance, side * offset, 0f, stray)
+            } else {
+                // On the pavement, or in the gutter where a house stands too close.
+                val offset = floatArrayOf(track.halfWidth + 1.6f, track.halfWidth * 0.75f).firstOrNull {
+                    !town.hitsWall(track.x[i] + track.dirZ[i] * side * it, track.z[i] - track.dirX[i] * side * it, 1.8f)
+                }
+                if (offset != null) add(distance, side * offset, 0f, stray)
             }
         }
+        for (jump in track.jumps) {
+            // Where a kart is highest after the ramp, and further and higher, where only a fast one gets.
+            val near = 0.56f * jump.rise
+            val u = minOf(1f, near / jump.fall)
+            add(jump.at + jump.rise + near, 0f, jump.height * (1.15f - (1f - u * u * (3f - 2f * u))))
+            add(jump.at + jump.rise + 0.88f * jump.rise, 0f, jump.height * 1.6f)
+        }
+        boxes = all
+        for (box in boxes) box.item = fill(box)
+    }
+
+    /** Any gift for a bubble on the ground. The ones in the air are harder to get, and hold the strongest. */
+    private fun fill(box: GiftBox): Item = when {
+        box.isStray -> Item.DOG
+        box.isInTheAir -> BEST[random.nextInt(BEST.size)]
+        else -> Item.entries[1 + random.nextInt(Item.DOG.ordinal - 1)]
     }
 
     internal fun sync(s: StateStream) {
@@ -113,6 +214,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             // Most boxes are there, so one byte is enough for them.
             val gone = s.flag(!box.isThere)
             box.wait = if (gone) s.float(box.wait) else 0f
+            box.item = Item.entries[s.byte(box.item.ordinal)]
         }
         for (plunger in plungers) plunger.sync(s)
         for (toilet in toilets) toilet.sync(s)
@@ -125,7 +227,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             if (kart.isOut) continue
             val input = race.inputs[kart.id]
             if (input.punch) punch(kart)
-            if (input.useItem) use(kart)
+            if (input.useSlot >= 0) use(kart, input.useSlot)
             pickUp(kart)
         }
         for (box in boxes) if (!box.isThere) box.wait -= dt
@@ -163,6 +265,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         }
         val side = sign(besideNose(kart, target.x, target.z))
         kart.punchSide = side.toInt()
+        if (race.gifts.blocks(target)) return
         // A fist on the back or front of a kart spins it, in the middle it only shoves.
         val along = alongNose(kart, target.x, target.z)
         val pushX = cos(kart.yaw) * side * PUNCH_POWER
@@ -176,14 +279,19 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         race.events.add(EventType.PUNCH_HIT, target.id)
     }
 
-    private fun use(kart: Kart) {
-        if (kart.itemUses <= 0) return
-        when (kart.item) {
-            Item.PLUNGER -> fire(kart)
-            Item.TOILET -> drop(kart)
+    private fun use(kart: Kart, slot: Int) {
+        val item = kart.takeGift(slot)
+        val used = when (item) {
             Item.NONE -> return
+            Item.PLUNGER -> { fire(kart); true }
+            Item.TOILET -> { drop(kart); true }
+            else -> race.gifts.use(kart, item)
         }
-        if (--kart.itemUses == 0) kart.item = Item.NONE
+        if (used) kart.stats.gifts++ else {
+            // Nobody to use it on: it stays where it was.
+            kart.putBack(slot, item)
+            race.events.add(EventType.NO_TARGET, kart.id)
+        }
     }
 
     private fun fire(kart: Kart) {
@@ -216,17 +324,34 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
     }
 
     private fun pickUp(kart: Kart) {
-        if (kart.item != Item.NONE) return
+        if (kart.giftCount >= Kart.MOST_GIFTS) return
         for (box in boxes) {
             if (!box.isThere || distanceSquared(kart, box.x, box.z) > BOX_REACH * BOX_REACH) continue
-            box.wait = BOX_RETURNS_AFTER
-            // Leaders get more toilets, and karts at the back more plungers.
-            val back = (kart.place - 1f) / maxOf(1, race.karts.size - 1)
-            kart.item = if (random.next() < 0.35f + 0.4f * back) Item.PLUNGER else Item.TOILET
-            kart.itemUses = kart.item.uses
+            if (abs(kart.height + kart.floor - box.height - box.floor) > if (box.isInTheAir) AIR_REACH else GROUND_REACH) continue
+            kart.give(box.item)
+            box.wait = if (box.isStray) STRAY_RETURNS_AFTER else BOX_RETURNS_AFTER
+            box.item = fill(box)
             race.events.add(EventType.PICK_UP, kart.id)
             return
         }
+    }
+
+    /**
+     * A gift bubble on the ground, a little ahead of [kart], that a computer driver goes for. The more gifts it has
+     * already, and the less greedy it is, the fewer it fetches.
+     */
+    internal fun boxFor(kart: Kart, greed: Float): GiftBox? {
+        if (kart.giftCount >= 3 || kart.swirling || kart.fighting) return null
+        val track = race.track
+        for ((k, box) in boxes.withIndex()) {
+            if (!box.isThere || box.isInTheAir) continue
+            val ahead = track.wrap(box.sample - kart.sample) * track.step
+            if (ahead < 4f || ahead > 50f) continue
+            // The same driver always wants the same bubbles, so it does not change its mind on the way.
+            if ((k * 7 + kart.id * 3) % 10 >= (greed * 6f + 2f - kart.giftCount * 2f)) continue
+            return box
+        }
+        return null
     }
 
     /** A plunger on a kart holds it back, and its rope pulls the one who fired it forwards. */
@@ -275,6 +400,10 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             val catching = kart.punchWait > PUNCH_COOLDOWN - CATCH_SECONDS
             val reach = if (catching) CATCH_REACH else PLUNGER_REACH
             if (distanceSquared(kart, plunger.x, plunger.z) > reach * reach) continue
+            if (!catching && race.gifts.blocks(kart)) {
+                plunger.active = false
+                return
+            }
             if (catching) {
                 // Slammed on the road right there, with all of the rope between it and its kart still out.
                 val owner = race.karts[plunger.owner]
@@ -415,6 +544,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             if (kart.id == toilet.owner && toilet.age < 2f) continue
             if (distanceSquared(kart, toilet.x, toilet.z) > TOILET_REACH * TOILET_REACH) continue
             toilet.brokenFor = dt
+            if (race.gifts.blocks(kart)) return
             kart.wet = KartRules.WET_SECONDS
             kart.vx *= TOILET_KEEPS
             kart.vz *= TOILET_KEEPS
@@ -443,9 +573,19 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         private const val PUNCH_ALONG = 3.4f
         private const val PUNCH_POWER = 11f
         private const val PUNCH_SPIN = 3.2f
-        private const val BOX_ROW_EVERY = 150f
-        private const val BOX_REACH = 2.1f
-        private const val BOX_RETURNS_AFTER = 4f
+        private const val BOX_EVERY = 75f
+
+        /** So far beside the road the bubbles stand, on the grass behind the kerb. */
+        private const val BOX_BESIDE = 3.2f
+        internal const val BOX_REACH = 2.4f
+        private const val GROUND_REACH = 1.2f
+        private const val AIR_REACH = 1.5f
+        private const val BOX_RETURNS_AFTER = 6f
+
+        /** Every so many places for a gift, a stray dog waits instead of a bubble. */
+        private const val STRAY_EVERY = 5
+        private const val STRAY_RETURNS_AFTER = 12f
+        private val BEST = arrayOf(Item.ROCKET, Item.ANVIL, Item.TORNADO, Item.REMOTE, Item.POTION, Item.TUBA, Item.GLASSES)
         private const val PLUNGER_SPEED = 26f
         private const val PLUNGER_SECONDS = 2.2f
         private const val PLUNGER_REACH = 2f
@@ -478,7 +618,6 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         private const val TOILET_WALKS = 1.6f
         private const val TOILET_KEEPS = 0.8f
         private const val BROKEN_SECONDS = 1.3f
-        private val BOX_OFFSETS = floatArrayOf(-0.66f, -0.22f, 0.22f, 0.66f).toList()
 
         internal fun alongNose(kart: Kart, x: Float, z: Float): Float = (x - kart.x) * sin(kart.yaw) + (z - kart.z) * cos(kart.yaw)
 
