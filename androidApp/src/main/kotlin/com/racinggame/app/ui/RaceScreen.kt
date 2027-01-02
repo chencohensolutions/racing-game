@@ -68,18 +68,19 @@ fun RaceScreen(game: RaceGame) {
     // Steering is on the left and buttons on the right in every language.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(Modifier.fillMaxSize()) {
-            key(vulkan) { RaceView(game, stats, if (vulkan) Engine.Backend.VULKAN else Engine.Backend.OPENGL) }
+            key(vulkan, game.layout) { RaceView(game, stats, if (vulkan) Engine.Backend.VULKAN else Engine.Backend.OPENGL) }
             val results = game.results
             when {
                 !game.ready -> Title("Warming up the ducks...", 34.sp, Modifier.align(Alignment.Center))
                 game.screen == RaceGame.Screen.HOME -> Home(game)
                 game.screen == RaceGame.Screen.FRIENDS -> FriendsScreen(game)
+                game.screen == RaceGame.Screen.STREETS -> StreetsScreen(game)
                 results != null -> Results(game, results)
                 game.paused -> PauseMenu(game, if (canUseVulkan) vulkan else null) { vulkan = it }
                 else -> Hud(game)
             }
             Words(
-                "${stats.text} ${if (vulkan) "Vulkan" else "OpenGL"} ${game.friends.connection}", 11.sp,
+                "${stats.text} ${if (vulkan) "Vulkan" else "OpenGL"} ${game.friends.connection}${if (game.layout.city == null) "" else " © OpenStreetMap"}", 11.sp,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
                     .background(Ink.cream.copy(alpha = 0.6f)).padding(horizontal = 6.dp, vertical = 1.dp),
             )
@@ -126,9 +127,12 @@ private fun Hud(game: RaceGame) {
         }
         Title("Lap ${game.lap} of ${game.race.laps}", 21.sp, Modifier.align(Alignment.TopStart).padding(top = 70.dp))
         ProgressStrip(game, Modifier.align(Alignment.TopCenter))
+        if (game.street.isNotEmpty()) PuffyBox(Modifier.align(Alignment.TopCenter).padding(top = 34.dp), Ink.blue, 12.dp, PaddingValues(14.dp, 3.dp)) {
+            Words(game.street, 16.sp, colour = Ink.cream)
+        }
         Mirror(game, Modifier.align(Alignment.TopEnd).padding(top = 60.dp, end = 4.dp))
         ToyButton("II", Ink.cream, 20.sp, Modifier.align(Alignment.TopEnd), onClick = game::pause)
-        Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 60.dp), Ink.yellow)
+        Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 66.dp), Ink.yellow)
         if (game.showSteeringHint) {
             PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
                 Words("Slide here to steer. Long turns fill BOOST.\nGift boxes hold melons to fire or grease to drop.\nPUNCH just before a melon hits you to catch it.", 15.sp)

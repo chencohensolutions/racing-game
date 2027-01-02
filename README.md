@@ -5,6 +5,7 @@ A funny cartoon kart racing game for phones. Android first, iOS later.
 - `shared`: the whole race in plain Kotlin Multiplatform code: karts, track, computer drivers, rules, awards. No drawing.
   Karts drive on a flat plan of the track. `Track.toWorld` bends a place on it over hills and around loops, as the last step before drawing.
   For races between phones, one phone hosts the real race (`HostSession`). The others run the same race a moment ahead and correct themselves (`GuestSession`). They only need a `Link`, so each phone system can bring its own connection.
+  "Race my streets" makes a track from the real streets around the player. `StreetMap` reads OpenStreetMap tiles and joins the streets, `StreetRoute` looks for a lap, and `City` builds the race: it makes everything 1.8 times as large, moves buildings out of the way and adds rails. `CityGeometry` gives the walls and roofs.
 - `androidApp`: the Android view: Filament for 3D, Jetpack Compose for the buttons and menus.
 - `assets`: models, sky and material, used by every phone's view. Built by `tools`.
 - `tools`: scripts that make everything in `assets` (Blender's Python package and Filament's desktop tools).

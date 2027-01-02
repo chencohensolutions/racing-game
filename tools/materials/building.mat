@@ -1,0 +1,48 @@
+// Buildings from the map. Paints cartoon windows on the walls, one for each whole number of uv0: along the wall, and floors up.
+material {
+    name : building,
+    shadingModel : lit,
+    requires : [ color, uv0 ],
+    // Otherwise Filament turns uv0 upside down, and floors would count down from 1.
+    flipUV : false,
+    variantFilter : [ skinning, ssr, stereo ]
+}
+
+fragment {
+    // How much of this pixel is inside a box in the middle of a window's cell. Soft edges, so far windows don't flicker.
+    float inBox(vec2 cell, vec2 middle, vec2 size, vec2 soft) {
+        vec2 away = size - abs(cell - middle);
+        vec2 part = clamp(away / soft + 0.5, 0.0, 1.0);
+        return part.x * part.y;
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 colour = getColor().rgb;
+        highp vec2 uv = getUV0();
+        vec2 soft = max(fwidth(uv), vec2(0.001));
+        vec2 cell = fract(uv);
+        vec2 number = floor(uv);
+        // Walls too short for a window, and roofs, have no width here.
+        float wall = step(0.0001, uv.x + uv.y) * step(0.0001, soft.x - 0.001);
+        float frame = inBox(cell, vec2(0.5, 0.52), vec2(0.30, 0.33), soft);
+        float glass = inBox(cell, vec2(0.5, 0.52), vec2(0.23, 0.26), soft);
+        float sill = inBox(cell, vec2(0.5, 0.16), vec2(0.36, 0.04), soft);
+        // Far away a window is smaller than a pixel. Then only its average is left.
+        float far = clamp(max(soft.x, soft.y) * 2.0 - 0.6, 0.0, 1.0);
+        frame = mix(frame, 0.40, far) * wall;
+        glass = mix(glass, 0.24, far) * wall;
+        sill = mix(sill, 0.06, far) * wall;
+
+        float pick = fract(sin(dot(number, vec2(12.99, 78.23))) * 437.58);
+        vec3 pane = mix(vec3(0.05, 0.20, 0.42), vec3(0.16, 0.48, 0.75), cell.y);
+        pane = mix(pane, vec3(1.0, 0.62, 0.16), step(0.86, pick) * (1.0 - far));
+        colour = mix(colour, vec3(0.93, 0.90, 0.82), max(frame, sill));
+        colour = mix(colour, pane, glass);
+
+        material.baseColor = vec4(colour, 1.0);
+        material.roughness = mix(0.75, 0.25, glass);
+        material.metallic = 0.0;
+        material.reflectance = 0.35;
+    }
+}

@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         game.friends.close()
+        game.streets.cancel()
         super.onDestroy()
     }
 

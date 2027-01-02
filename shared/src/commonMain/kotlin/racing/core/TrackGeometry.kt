@@ -8,7 +8,7 @@ import kotlin.math.sqrt
  * No two surfaces share a place or lie close together, because that flickers on phones.
  * Both views build the road from the same track the race uses, so what you see is what you drive on.
  */
-class TrackGeometry(track: Track, groundSize: Float = 560f) {
+class TrackGeometry(track: Track, groundSize: Float = 560f, private val city: City? = null) {
     /** x, y, z for each corner. */
     val positions: FloatArray
 
@@ -43,6 +43,10 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
             rail(track, side)
         }
         underside(track)
+        city?.let {
+            sideStreets(it)
+            water(it)
+        }
         positions = p.toArray()
         normals = n.toArray()
         colours = c.toArray()
@@ -52,12 +56,13 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
     private fun ground(track: Track, size: Float) {
         // A grid, not one huge square, so lighting stays precise everywhere.
         val cells = 32
+        val y = if (city == null) FIELD_Y else CITY_FIELD_Y
         val cell = size * 2 / cells
         for (i in 0 until cells) for (j in 0 until cells) {
             val x = track.middleX - size + i * cell
             val z = track.middleZ - size + j * cell
             val colour = if ((i + j) % 2 == 0) GRASS else GRASS_LIGHT
-            floatArrayOf(x + cell, FIELD_Y, z, x, FIELD_Y, z, x + cell, FIELD_Y, z + cell, x, FIELD_Y, z + cell).copyInto(corners)
+            floatArrayOf(x + cell, y, z, x, y, z, x + cell, y, z + cell, x, y, z + cell).copyInto(corners)
             quad(colour)
         }
     }
@@ -86,12 +91,54 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
         val flatEdge = Edge { flat * side to 0f }
         // Under a hill the slope is longer, and it always ends in the field.
         val lowEdge = Edge { i -> (flat + slopeWidth(shape.y[i])) * side to SLOPE_Y - shape.y[i] }
+        val near = if (city == null) GRASS_LIGHT else PAVEMENT
         if (side > 0) {
-            strip(track, edge, flat, 0f, 0f, GRASS_LIGHT, open)
+            strip(track, edge, flat, 0f, 0f, near, open)
             strip(track, flatEdge, lowEdge, GRASS_LIGHT, open)
         } else {
-            strip(track, -flat, -edge, 0f, 0f, GRASS_LIGHT, open)
+            strip(track, -flat, -edge, 0f, 0f, near, open)
             strip(track, lowEdge, flatEdge, GRASS_LIGHT, open)
+        }
+    }
+
+    /** Flat pieces with a round end on both sides, so bends and crossings have no gaps. */
+    private fun sideStreets(city: City) {
+        for (s in city.sideStreets) {
+            val length = sqrt((s.x2 - s.x1) * (s.x2 - s.x1) + (s.z2 - s.z1) * (s.z2 - s.z1))
+            if (length < 0.1f) continue
+            val dx = (s.x2 - s.x1) / length
+            val dz = (s.z2 - s.z1) / length
+            val w = s.halfWidth
+            // From the start to the end: how far back and how wide.
+            val cuts = listOf(-0.7f to 0.7f, 0f to 1f)
+            fun row(at: Int, x: Float, z: Float, wide: Float) {
+                corners[at] = x + dz * wide; corners[at + 1] = SIDE_Y; corners[at + 2] = z - dx * wide
+                corners[at + 3] = x - dz * wide; corners[at + 4] = SIDE_Y; corners[at + 5] = z + dx * wide
+            }
+            val rows = cuts.map { (back, wide) -> Triple(s.x1 + dx * back * w, s.z1 + dz * back * w, wide * w) } +
+                cuts.reversed().map { (back, wide) -> Triple(s.x2 - dx * back * w, s.z2 - dz * back * w, wide * w) }
+            for (k in 1 until rows.size) {
+                row(0, rows[k - 1].first, rows[k - 1].second, rows[k - 1].third)
+                row(6, rows[k].first, rows[k].second, rows[k].third)
+                quad(SIDE_ROAD)
+            }
+        }
+    }
+
+    private fun water(city: City) {
+        for (shape in city.water) {
+            val t = triangles(shape)
+            val first = p.size / 3
+            for (i in 0 until shape.size / 2) {
+                p.add(shape[i * 2], WATER_Y, shape[i * 2 + 1])
+                n.add(0f, 1f, 0f)
+                c.add(WATER[0], WATER[1], WATER[2], 1f)
+            }
+            for (k in t.indices step 3) {
+                val a = t[k]; val b = t[k + 1]; val e = t[k + 2]
+                val turn = (shape[b * 2 + 1] - shape[a * 2 + 1]) * (shape[e * 2] - shape[a * 2]) - (shape[b * 2] - shape[a * 2]) * (shape[e * 2 + 1] - shape[a * 2 + 1])
+                ix += if (turn > 0f) listOf(first + a, first + b, first + e) else listOf(first + a, first + e, first + b)
+            }
         }
     }
 
@@ -226,6 +273,9 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
         /** The wide field lies lower than everything near the road. */
         const val FIELD_Y = -1f
 
+        /** In a city everything is level. */
+        const val CITY_FIELD_Y = -0.15f
+
         /** Height of the ground beside a road that is [road] high, this far from the edge of the road. */
         fun groundHeight(fromEdge: Float, road: Float = 0f): Float =
             if (fromEdge <= FLAT_GRASS) road
@@ -243,6 +293,11 @@ class TrackGeometry(track: Track, groundSize: Float = 560f) {
 
         /** A little below the field, so the slope cuts through it cleanly. */
         private const val SLOPE_Y = -1.6f
+        private const val SIDE_Y = 0.12f
+        private const val WATER_Y = 0.02f
+        private val PAVEMENT = floatArrayOf(0.72f, 0.58f, 0.42f)
+        private val SIDE_ROAD = floatArrayOf(0.2f, 0.19f, 0.25f)
+        private val WATER = floatArrayOf(0.05f, 0.4f, 0.75f)
         private val GRASS = floatArrayOf(0.16f, 0.55f, 0.05f)
         private val GRASS_LIGHT = floatArrayOf(0.19f, 0.6f, 0.06f)
         private val ROAD = floatArrayOf(0.12f, 0.115f, 0.17f)

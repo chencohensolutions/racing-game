@@ -101,7 +101,7 @@ class Friends internal constructor(context: Context, private val track: Track) {
             when (missing) {
                 NearbyPhones.Missing.PLAY_SERVICES -> "Racing friends needs a newer Google Play services on this phone."
                 NearbyPhones.Missing.PERMISSION -> "Phones can't find each other until you allow it in this game's permissions."
-                NearbyPhones.Missing.LOCATION -> "Turn on Location. This Android version needs it to find phones close by. The game doesn't look at where you are."
+                NearbyPhones.Missing.LOCATION -> "Turn on Location. This Android version needs it to find phones close by. Racing friends doesn't look at where you are."
                 NearbyPhones.Missing.BLUETOOTH -> "Turn on Bluetooth, so phones can find each other."
             },
         )

@@ -50,6 +50,7 @@ internal fun Home(game: RaceGame) {
     ) {
         Title("Donut Hills", 58.sp, colour = Ink.yellow)
         ToyButton("Race", Ink.yellow, 30.sp, Modifier.width(260.dp), onClick = game::restart)
+        ToyButton("Race my streets", Ink.green, 24.sp, Modifier.width(260.dp), onClick = game::openStreets)
         ToyButton("Race friends", Ink.pink, 24.sp, Modifier.width(260.dp), onClick = game::openFriends)
         Words("Version $version", 14.sp, colour = Ink.cream)
     }

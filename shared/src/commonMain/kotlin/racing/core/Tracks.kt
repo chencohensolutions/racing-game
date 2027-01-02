@@ -9,7 +9,8 @@ enum class PropKind { TREE_GREEN, TREE_LIME, CLOUD, DONUT_ARCH, HILL, ICE_CREAM,
 /** One piece of scenery. [yaw] turns it around the vertical axis, in radians. */
 class Prop(val kind: PropKind, val x: Float, val y: Float, val z: Float, val yaw: Float, val scale: Float)
 
-class TrackLayout(val track: Track, val props: List<Prop>)
+/** A track with everything around it. [city] is only there for a race through real streets. */
+class TrackLayout(val track: Track, val props: List<Prop>, val city: City? = null)
 
 object Tracks {
     private const val ARCH_SCALE = 1.5f
