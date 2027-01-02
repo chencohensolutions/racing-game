@@ -237,7 +237,15 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         if (kart.pulled <= 0f || arrived || far > ROPE_LONGEST * ROPE_LONGEST || kart.isOut || owner.isOut || kart.safe > 0f) {
             kart.pulled = 0f
             race.events.add(EventType.UNSTUCK, kart.id)
-        } else if (kart.pullsForward) owner.pulling = 0.1f
+            return
+        }
+        // The rope pulls at the back of one kart, and at the front of the other.
+        val length = kotlin.math.sqrt(far).coerceAtLeast(1f)
+        kart.spin -= besideNose(kart, owner.x, owner.z) / length * ROPE_TURNS * dt
+        kart.noseSpeed += ROPE_LIFTS * dt
+        if (!kart.pullsForward) return
+        owner.pulling = 0.1f
+        owner.spin += besideNose(owner, kart.x, kart.z) / length * ROPE_TURNS * dt
     }
 
     private fun fly(plunger: Plunger, dt: Float) {
@@ -353,7 +361,12 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             kart.wet = KartRules.WET_SECONDS
             kart.vx *= TOILET_KEEPS
             kart.vz *= TOILET_KEEPS
-            if (kart.height <= 0.1f) kart.riseSpeed = 3.5f
+            // The wheels jump over it, on the side that it was hit with, and it turns the kart.
+            val beside = besideNose(kart, toilet.x, toilet.z).coerceIn(-1f, 1f)
+            if (kart.height <= 0.1f) kart.riseSpeed = 3f
+            kart.noseSpeed += 2.6f
+            kart.rollSpeed += beside * 3f
+            kart.spin += beside * 1.5f
             kart.show(Face.SHOCKED, KartRules.WET_SECONDS)
             if (kart.id != toilet.owner) race.karts[toilet.owner].stats.weaponHits++
             race.events.add(EventType.SPLASH, kart.id)
@@ -391,6 +404,8 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         internal const val PULL_REST = 1.5f
         private const val ROPE_SHORTEST = 4.5f
         private const val ROPE_LONGEST = 75f
+        private const val ROPE_TURNS = 14f
+        private const val ROPE_LIFTS = 8f
         private const val CATCH_REACH = 4f
         private const val WARN_SECONDS = 0.85f
 

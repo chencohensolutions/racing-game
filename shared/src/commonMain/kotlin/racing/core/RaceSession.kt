@@ -1,7 +1,5 @@
 package racing.core
 
-import kotlin.math.atan
-
 /** Where to draw a kart on the flat plan, blended between two race steps. [Track.toWorld] gives the real place. */
 class KartPose {
     var x = 0f; internal set
@@ -9,8 +7,12 @@ class KartPose {
     var z = 0f; internal set
     var yaw = 0f; internal set
 
-    /** How far the nose points down compared with the road, in radians. */
+    /** How far the nose points down compared with the road, and how much higher the left side is, in radians. */
     var pitch = 0f; internal set
+    var roll = 0f; internal set
+
+    /** How far each wheel is pushed up into the body: front left, front right, back left, back right. */
+    val wheels = FloatArray(Chassis.WHEELS)
     var sample = 0; internal set
 }
 
@@ -26,6 +28,8 @@ open class RaceSession(val race: Race) {
     private val oldZ = FloatArray(poses.size)
     private val oldPitch = FloatArray(poses.size)
     private val oldYaw = FloatArray(poses.size)
+    private val oldRoll = FloatArray(poses.size)
+    private val oldWheels = FloatArray(poses.size * Chassis.WHEELS)
     protected var waiting = 0f
     protected val controls = KartInput()
     private var controlled = -1
@@ -65,10 +69,12 @@ open class RaceSession(val race: Race) {
         for (i in oldX.indices) {
             val kart = race.karts[i]
             oldX[i] = kart.x
-            oldY[i] = kart.height + kart.ground
+            oldY[i] = kart.body
             oldZ[i] = kart.z
             oldYaw[i] = kart.yaw
-            oldPitch[i] = pitchOf(kart)
+            oldPitch[i] = -kart.nose
+            oldRoll[i] = kart.roll
+            for (w in kart.wheelUp.indices) oldWheels[i * Chassis.WHEELS + w] = kart.wheelUp[w]
         }
     }
 
@@ -77,15 +83,18 @@ open class RaceSession(val race: Race) {
             val kart = race.karts[i]
             val pose = poses[i]
             pose.x = oldX[i] + (kart.x - oldX[i]) * t
-            pose.y = oldY[i] + (kart.height + kart.ground - oldY[i]) * t
+            pose.y = oldY[i] + (kart.body - oldY[i]) * t
             pose.z = oldZ[i] + (kart.z - oldZ[i]) * t
             pose.yaw = wrapAngle(oldYaw[i] + wrapAngle(kart.yaw - oldYaw[i]) * t)
-            pose.pitch = oldPitch[i] + (pitchOf(kart) - oldPitch[i]) * t
+            pose.pitch = oldPitch[i] + (-kart.nose - oldPitch[i]) * t
+            pose.roll = oldRoll[i] + (kart.roll - oldRoll[i]) * t
+            for (w in pose.wheels.indices) {
+                val old = oldWheels[i * Chassis.WHEELS + w]
+                pose.wheels[w] = old + (kart.wheelUp[w] - old) * t
+            }
             pose.sample = kart.sample
         }
     }
-
-    private fun pitchOf(kart: Kart) = atan(kart.slope) - kart.tilt
 
     protected companion object {
         const val MAX_FRAME = 0.1f
