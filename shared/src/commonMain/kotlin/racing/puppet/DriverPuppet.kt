@@ -63,6 +63,14 @@ internal class DriverPuppet(private val rig: KartRig, private val bones: Bones, 
     private var glanceAt = 0f
     private var nextGlance = 1f + number * 0.4f
     private var chatter = 0f
+
+    /** A fight with the driver next door: how much it has taken over, a slap going out, and one coming in. */
+    private var brawl = 0f
+    private var slap = 0f
+    private var slapHand = 0
+    private var ouch = 0f
+    private var ownHits = 0
+    private var theirHits = 0
     private var nextChatter = 2f + number * 0.7f
     private val s = FloatArray(3)
     private val t = FloatArray(3)
@@ -71,7 +79,8 @@ internal class DriverPuppet(private val rig: KartRig, private val bones: Bones, 
     fun on(type: EventType) {
         when (type) {
             EventType.HONK -> horn = 0.35f
-            EventType.KNOCKOUT, EventType.PUNCH_HIT, EventType.CATCH -> { fist = 1.2f; yes = 0.6f }
+            EventType.KNOCKOUT, EventType.PUNCH_HIT, EventType.CATCH, EventType.FIGHT_WON -> { fist = 1.2f; yes = 0.6f }
+            EventType.FIGHT_LOST, EventType.YANK -> no = 0.9f
             EventType.LAP, EventType.PICK_UP -> yes = 0.6f
             EventType.BUMP, EventType.WALL_HIT, EventType.STUCK, EventType.SPLASH -> { no = 0.7f; gaze.blinkNow() }
             EventType.HONKED_AT -> gaze.blinkNow()
@@ -87,17 +96,23 @@ internal class DriverPuppet(private val rig: KartRig, private val bones: Bones, 
         val fast = (abs(kart.speed) / 34f).coerceIn(0f, 1.4f)
         val left = -kart.steer
         val onFoot = kart.isOut && kart.outStage != OutStage.FLYING
+        feelTheFight(race, kart, seconds)
+        // The side of the other driver, while they fight.
+        val foe = kart.fightSide * brawl
+        val swing = smooth(slap / SLAP_SECONDS)
+        val hurt = smooth(ouch / OUCH_SECONDS)
 
         // The body: pressed into the seat by a bump, thrown back by the engine, leaning into the bend.
-        val sit = seat.step((-motion.pushUp * 0.0017f).coerceIn(-0.08f, 0.07f), seconds)
+        val sit = seat.step((-motion.pushUp * 0.0017f).coerceIn(-0.08f, 0.07f), seconds) + abs(sin(clock * 19f)) * 0.05f * brawl
         val whirl = if (kart.swirling || kart.sliding) sin(clock * 17f) * 0.25f else 0f
         // It balances against the lean of the kart, but not while the kart rolls over.
-        val leaning = lean.step(if (kart.isOut) 0f else -left * 0.2f * minOf(1f, fast * 1.5f) - pose.roll * 0.6f + whirl, seconds)
+        // In a fight it leans over to the other driver, lunges with every slap and is knocked back by theirs.
+        val leaning = lean.step(if (kart.isOut) 0f else -left * 0.2f * minOf(1f, fast * 1.5f) - pose.roll * 0.6f + whirl, seconds) - foe * (0.2f + 0.14f * swing - 0.3f * hurt)
         val nodding = nod.step(
             if (kart.isOut) 0f else (-motion.pushAhead * 0.006f).coerceIn(-0.22f, 0.25f) + mood.effort * 0.17f + mood.revving * 0.1f - pose.pitch * 0.5f + mood.sad * 0.2f,
             seconds,
         )
-        val twist = if (onFoot) 0f else left * 0.22f
+        val twist = if (onFoot) 0f else left * 0.22f + foe * 0.8f
         val breath = sin(clock * 2.3f + number) * 0.012f
         if (onFoot) {
             standOutside(kart, clock)
@@ -106,7 +121,7 @@ internal class DriverPuppet(private val rig: KartRig, private val bones: Bones, 
             bones.put(body, local)
         }
 
-        moveHead(race, kart, motion, mood, clock, seconds, left, fast, twist, nodding, leaning, onFoot)
+        moveHead(race, kart, motion, mood, clock, seconds, left, fast, twist, nodding, leaning, onFoot, hurt)
         moveLooseParts(motion, mood, clock, seconds, fast)
         moveArms(kart, mood, clock, seconds, onFoot)
         moveFeet(kart, clock, onFoot)
@@ -114,7 +129,7 @@ internal class DriverPuppet(private val rig: KartRig, private val bones: Bones, 
 
     private fun moveHead(
         race: Race, kart: Kart, motion: Motion, mood: Mood, clock: Float, seconds: Float,
-        left: Float, fast: Float, twist: Float, nodding: Float, leaning: Float, onFoot: Boolean,
+        left: Float, fast: Float, twist: Float, nodding: Float, leaning: Float, onFoot: Boolean, hurt: Float,
     ) {
         // Now and then a look at whoever is closest: over the shoulder when they come from behind.
         nextGlance -= seconds
@@ -137,25 +152,28 @@ internal class DriverPuppet(private val rig: KartRig, private val bones: Bones, 
         }
         var lookYaw = left * 0.42f * minOf(1f, fast * 2f)
         if (glance > 0f) lookYaw = glanceAt
+        // Eye to eye with the other driver.
+        lookYaw += (kart.fightSide * 1.45f - lookYaw) * brawl
         val dizzy = mood.dizzy
         if (onFoot && kart.outStage == OutStage.CLIMBING) no = maxOf(no, 0.1f)
         val shake = smooth(no / 0.3f) * sin(clock * 27f) * 0.45f
         val agree = smooth(yes / 0.3f) * sin(clock * 15f) * 0.22f
-        val yaw = headYaw.step((lookYaw - twist).coerceIn(-2f, 2f), seconds) + shake + dizzy * sin(clock * 7f) * 0.4f
+        val yaw = headYaw.step((lookYaw - twist).coerceIn(-2f, 2f), seconds) + shake + dizzy * sin(clock * 7f) * 0.4f - kart.fightSide * hurt * 0.7f
         // The head stays level while the body leans, and is a moment late for every push.
         val pitch = headNod.step(
             -nodding * 0.7f - (motion.pushAhead * 0.0045f).coerceIn(-0.2f, 0.2f) + (motion.pushUp * 0.0016f).coerceIn(-0.12f, 0.12f) - mood.fear * 0.18f + mood.sad * 0.25f,
             seconds,
-        ) + agree
-        val tilt = headTilt.step(-leaning * 0.65f + (motion.pushLeft * 0.0028f).coerceIn(-0.2f, 0.2f), seconds) + dizzy * cos(clock * 7f) * 0.25f
+        ) + agree + brawl * 0.1f - hurt * 0.25f
+        val tilt = headTilt.step(-leaning * 0.65f + (motion.pushLeft * 0.0028f).coerceIn(-0.2f, 0.2f), seconds) + dizzy * cos(clock * 7f) * 0.25f + kart.fightSide * hurt * 0.35f
         bones.put(head, local.clear().turnY(yaw).turnX(pitch).turnZ(tilt))
 
         // Eyes go first, the head follows.
         gaze.update((lookYaw - twist - headYaw.value).coerceIn(-0.9f, 0.9f) + left * 0.15f, -mood.fear * 0.25f, mood.fear < 0.5f && dizzy < 0.5f, seconds)
         val size = eyeSize.step(1f + 0.3f * mood.fear + 0.06f * mood.joy - 0.04f * mood.effort, seconds).coerceIn(0.7f, 1.6f)
-        val relaxed = 0.1f + 0.34f * mood.smug + 0.32f * mood.effort - 0.22f * mood.fear + 0.2f * dizzy + 0.38f * mood.sad + 0.3f * mood.joy
-        val down = maxOf(relaxed, gaze.shut, smooth(no / 0.5f) * 0.9f)
-        val slant = 0.34f * mood.effort + 0.2f * mood.smug - 0.3f * mood.sad - 0.26f * mood.worry
+        val relaxed = 0.1f + 0.34f * mood.smug + 0.32f * mood.effort - 0.22f * mood.fear + 0.2f * dizzy + 0.38f * mood.sad + 0.3f * mood.joy + 0.24f * brawl
+        // Eyes shut for a slap in the face.
+        val down = maxOf(relaxed, gaze.shut, smooth(no / 0.5f) * 0.9f, hurt)
+        val slant = 0.34f * mood.effort + 0.2f * mood.smug - 0.3f * mood.sad - 0.26f * mood.worry + 0.42f * brawl
         for (k in 0..1) {
             val side = if (k == 0) 1f else -1f
             var eyeYaw = gaze.yaw - side * 0.1f
@@ -179,6 +197,8 @@ internal class DriverPuppet(private val rig: KartRig, private val bones: Bones, 
         val open = maxOf(
             0.85f * mood.fear, mood.effort * (0.45f + 0.2f * sin(clock * 31f)), mood.joy * (0.45f + 0.3f * sin(clock * 7f)),
             dizzy * (0.3f + 0.2f * sin(clock * 12f)), smooth(horn / 0.1f) * 0.7f, talk, mood.revving * 0.2f,
+            // Shouting at each other, and a yelp.
+            brawl * (0.45f + 0.35f * sin(clock * 23f + number)), hurt * 0.9f,
         )
         bones.put(jaw, local.clear().turnX(open * JAW_OPENS))
     }
@@ -266,6 +286,19 @@ internal class DriverPuppet(private val rig: KartRig, private val bones: Bones, 
                     bones.carry(body, rig.x(shoulder) + side * 0.3f + sin(clock * wave + k * 2.1f) * 0.14f, rig.y(shoulder) + 0.62f, rig.z(shoulder) + 0.08f + cos(clock * wave + k) * 0.08f, e)
                     for (i in 0..2) t[i] += (e[i] - t[i]) * up
                 }
+                // A fight: both hands let go of the wheel and windmill at the other driver, who is out to one side.
+                // A slap that lands is one arm stretched all the way, coming down from above.
+                if (brawl > 0.01f) {
+                    val turn = clock * 17f + k * PI + number
+                    val far = 0.5f + 0.5f * sin(turn)
+                    val lands = if (k == slapHand) smooth(slap / SLAP_SECONDS) else 0f
+                    val out = 0.3f + 0.6f * far + (1.3f - 0.3f - 0.6f * far) * lands
+                    val high = 0.1f + 0.3f * cos(turn) + (0.55f * sin(lands * PI) + 0.1f - 0.1f - 0.3f * cos(turn)) * lands
+                    e[0] = s[0] + kart.fightSide * out
+                    e[1] = s[1] + high
+                    e[2] = s[2] + 0.12f + 0.12f * sin(turn * 0.5f + k)
+                    for (i in 0..2) t[i] += (e[i] - t[i]) * brawl
+                }
             }
             reach(k, side)
         }
@@ -297,6 +330,29 @@ internal class DriverPuppet(private val rig: KartRig, private val bones: Bones, 
         val hx = s[0] + dx * d; val hy = s[1] + dy * d; val hz = s[2] + dz * d
         bones.pin(upper, local.clear().turnFromTo(ux, uy, uz, e[0] - s[0], e[1] - s[1], e[2] - s[2]), rig.x(upper), rig.y(upper), rig.z(upper), s[0], s[1], s[2])
         bones.pin(fore, local.clear().turnFromTo(fx, fy, fz, hx - e[0], hy - e[1], hz - e[2]), rig.x(fore), rig.y(fore), rig.z(fore), e[0], e[1], e[2])
+    }
+
+    /** Slaps are counted by the race. A new one of ours swings an arm, a new one of theirs lands in the face. */
+    private fun feelTheFight(race: Race, kart: Kart, seconds: Float) {
+        brawl = ease(brawl, if (kart.fighting && !kart.isOut) 1f else 0f, if (kart.fighting) 16f else 9f, seconds)
+        slap = maxOf(0f, slap - seconds)
+        ouch = maxOf(0f, ouch - seconds)
+        if (!kart.fighting) {
+            ownHits = 0
+            theirHits = 0
+            return
+        }
+        val rival = race.karts.getOrNull(kart.fightWith) ?: return
+        if (kart.fightHits > ownHits) {
+            slap = SLAP_SECONDS
+            slapHand = 1 - slapHand
+        }
+        if (rival.fightHits > theirHits) {
+            ouch = OUCH_SECONDS
+            gaze.blinkNow()
+        }
+        ownHits = kart.fightHits
+        theirHits = rival.fightHits
     }
 
     private fun moveFeet(kart: Kart, clock: Float, onFoot: Boolean) {
@@ -359,6 +415,8 @@ internal class DriverPuppet(private val rig: KartRig, private val bones: Bones, 
         const val QUARTER = PI / 2
         const val LID_CLOSES = 1.75f
         const val JAW_OPENS = 0.55f
+        const val SLAP_SECONDS = 0.22f
+        const val OUCH_SECONDS = 0.28f
 
         /** Height of the seat point of a driver who stands on the ground, and where it stands next to and in front of the kart. */
         const val STANDING = 0.36f

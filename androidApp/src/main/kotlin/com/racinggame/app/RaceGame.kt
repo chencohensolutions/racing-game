@@ -66,9 +66,11 @@ class RaceGame(context: Context) {
     var meter by mutableFloatStateOf(0f); private set
     var item by mutableStateOf(Item.NONE); private set
     var itemUses by mutableIntStateOf(0); private set
-    var holdsPlunger by mutableStateOf(false); private set
     var plungerComes by mutableStateOf(false); private set
     var punchReady by mutableStateOf(true); private set
+
+    /** The player's driver is in a fight with the driver next door, and every tap on the punch button is a slap. */
+    var fighting by mutableStateOf(false); private set
     var banner by mutableStateOf(""); private set
 
     /** Water on the screen, from 1 to 0. */
@@ -228,12 +230,15 @@ class RaceGame(context: Context) {
                 EventType.KNOCKOUT -> if (kart == player) showBanner("Bye, ${Racers.all[events.kart(i + 1)].name}!", 1.4f)
                 EventType.BIG_AIR -> if (kart == player) showBanner("Big air!", 0.9f)
                 EventType.STUCK -> if (kart == player) showBanner("Plunged!", 0.9f)
-                EventType.CATCH -> if (kart == player) showBanner("Caught it!", 0.9f)
+                EventType.CATCH -> if (kart == player) showBanner("Pinned it!", 0.9f)
+                EventType.YANK -> if (kart == player) showBanner("Yanked!", 1.1f)
                 EventType.SPLASH -> if (kart == player) showBanner("Flushed!", 0.9f)
                 EventType.PUNCH_HIT -> if (kart == player) showBanner("Ouch!", 0.7f)
                 EventType.SWIRL -> if (kart == player) showBanner("Wheee!", 0.9f)
                 EventType.OUT -> if (kart == player) showBanner("Shoved off!", 1.4f)
                 EventType.FINISH -> if (kart == player) showBanner("Finish!", 2f)
+                EventType.FIGHT_WON -> if (kart == player) showBanner("You won the fight!", 1.2f)
+                EventType.FIGHT_LOST -> if (kart == player) showBanner("Slapped away!", 1.2f)
                 else -> {}
             }
             onEvent?.invoke(type, kart)
@@ -263,7 +268,11 @@ class RaceGame(context: Context) {
         item = playerKart.item
         itemUses = playerKart.itemUses
         punchReady = playerKart.punchWait <= 0f
-        holdsPlunger = playerKart.caughtFrom >= 0
+        fighting = playerKart.fighting
+        if (fighting) {
+            val rival = race.karts.getOrNull(playerKart.fightWith)
+            showBanner("Tap SLAP!  ${playerKart.fightHits} : ${rival?.fightHits ?: 0}", 0.3f)
+        }
         plungerComes = punchReady && race.weapons.plungerComesTo(playerKart)
         meter = (playerKart.boostMeter * 60).toInt() / 60f
         if (playerKart.outStage == OutStage.DRAGGING && banner.isEmpty()) showBanner("Hold BOOST to pull!", 0.3f)

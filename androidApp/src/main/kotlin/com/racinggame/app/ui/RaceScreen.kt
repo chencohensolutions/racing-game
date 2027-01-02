@@ -141,7 +141,7 @@ private fun Hud(game: RaceGame) {
         Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 66.dp), Ink.yellow)
         if (game.showSteeringHint) {
             PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
-                Words("Slide here to steer. Long turns fill BOOST.\nGift boxes hold plungers to hold rivals back, or toilets to leave behind.\nPUNCH just before a plunger hits you to catch it.", 15.sp)
+                Words("Slide here to steer. Long turns fill BOOST.\nGift boxes hold plungers to hold rivals back, or toilets to leave behind.\nPUNCH just before a plunger hits you to pin it on the road. Its rope stops whoever fired it.\nSide by side with a rival, the drivers fight. Tap SLAP faster than they do.", 15.sp)
             }
         }
         DriveButtons(game, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))

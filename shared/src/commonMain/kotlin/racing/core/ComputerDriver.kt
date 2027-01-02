@@ -49,7 +49,6 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
         input.punch = kart.punchWait <= 0f && random.next() < (0.08f + 0.25f * temper) * dt && race.weapons.punchTarget(kart) != null
         if (kart.punchWait <= 0f && race.weapons.plungerComesTo(kart) && random.next() < 0.4f * dt) input.punch = true
         input.useItem = when {
-            kart.caughtFrom >= 0 -> random.next() < 0.9f * dt
             kart.item != Item.NONE -> random.next() < 0.7f * dt && itemIsUseful(race)
             else -> false
         }

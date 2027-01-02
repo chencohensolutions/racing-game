@@ -145,7 +145,7 @@ class KartPuppet(val rig: KartRig, private val number: Int) {
         // Ready to pounce: down at the back just before GO.
         val crouch = mood.revving * mood.ready
         local.clear().move(0f, shake + give * 0.12f - crouch * 0.03f, 0f)
-            .turnZ(sin(clock * 27f + number) * 0.006f * engine + dry)
+            .turnZ(sin(clock * 27f + number) * 0.006f * engine + dry + sin(clock * 21f + number) * 0.035f * mood.fight)
             .turnX(-crouch * 0.05f)
             .scale(1f - give * 0.45f - stretch * 0.35f, 1f + give - stretch * 0.3f, 1f - give * 0.45f + stretch)
         bones.put(chassis, local, bones.matrices, -1)
@@ -171,7 +171,8 @@ class KartPuppet(val rig: KartRig, private val number: Int) {
         bones.put(key, local.clear().turn(keyAxis[0], keyAxis[1], keyAxis[2], keyTurn))
 
         // Clockwise for the driver when steering to the right.
-        bones.put(steering, local.clear().turn(steeringAxis[0], steeringAxis[1], steeringAxis[2], -kart.steer * STEERING_TURN))
+        // With nobody's hands on it in a fight, it wobbles as the front wheels please.
+        bones.put(steering, local.clear().turn(steeringAxis[0], steeringAxis[1], steeringAxis[2], -kart.steer * STEERING_TURN + mood.fight * sin(clock * 11f + number) * 0.5f))
 
         // The aerial leans back in the wind and whips with every push.
         aerial.update(
@@ -209,9 +210,9 @@ class KartPuppet(val rig: KartRig, private val number: Int) {
         gaze.update(wantYaw * (1f - 0.6f * mood.effort), wantPitch, mood.fear < 0.5f && mood.dizzy < 0.5f, seconds)
         val size = eyeSize.step(1f + 0.32f * mood.fear + 0.07f * mood.joy - 0.05f * mood.effort, seconds).coerceIn(0.7f, 1.6f)
         // How far the upper lids come down, how they slant, and how far the lower lids come up.
-        val relaxed = 0.1f + 0.34f * mood.smug + 0.2f * mood.effort - 0.22f * mood.fear + 0.2f * mood.dizzy + 0.36f * mood.sad + 0.08f * mood.joy
+        val relaxed = 0.1f + 0.34f * mood.smug + 0.2f * mood.effort - 0.22f * mood.fear + 0.2f * mood.dizzy + 0.36f * mood.sad + 0.08f * mood.joy + 0.12f * mood.fight
         val down = maxOf(relaxed, gaze.shut, shiver * shiver)
-        val slant = 0.34f * mood.effort + 0.2f * mood.smug - 0.3f * mood.sad - 0.26f * mood.worry
+        val slant = 0.34f * mood.effort + 0.2f * mood.smug - 0.3f * mood.sad - 0.26f * mood.worry + 0.3f * mood.fight
         val up = maxOf(0.75f * mood.joy, 0.22f * mood.effort, 0.45f * mood.smug)
         for (k in 0..1) {
             val side = if (k == 0) 1f else -1f
@@ -233,7 +234,7 @@ class KartPuppet(val rig: KartRig, private val number: Int) {
         val wide = 1f + 0.22f * mood.effort - 0.4f * mood.fear + 0.14f * mood.joy - 0.12f * mood.smug + 0.25f * honk + 0.18f * wobble - 0.15f * mood.sad
         val open = 1f - 0.3f * mood.effort + 0.85f * mood.fear + 0.4f * mood.joy - 0.28f * mood.smug + 1.1f * honk - 0.2f * wobble - 0.3f * mood.sad + 0.25f * speedShare(kart)
         bones.put(mouth, local.clear().move(mood.smug * 0.07f, -(open - 1f) * 0.03f, 0f).scale(wide.coerceIn(0.4f, 1.6f), open.coerceIn(0.35f, 2.4f), 1f))
-        val bite = 1f + 1.5f * mood.effort - 0.8f * mood.fear - 0.8f * honk - 0.5f * mood.dizzy
+        val bite = 1f + 1.5f * mood.effort - 0.8f * mood.fear - 0.8f * honk - 0.5f * mood.dizzy + 1.2f * mood.fight
         bones.put(teeth, local.clear().move(0f, (open - 1f).coerceAtLeast(0f) * 0.05f, 0f).scale(wide.coerceIn(0.6f, 1.3f), bite.coerceIn(0.15f, 2.6f), 1f))
         // The tongue hangs out and flaps back in the wind, like a dog's out of a car window.
         val fast = speedShare(kart)
@@ -383,6 +384,9 @@ internal class Mood {
     var revving = 0f; private set
     var ready = 0f; private set
 
+    /** The drivers are fighting: the kart grits its teeth and rocks. */
+    var fight = 0f; private set
+
     /** Which way the kart's eyes have found a rival, in radians to the left. Set by the face. */
     var looking = 0f
 
@@ -398,6 +402,7 @@ internal class Mood {
         joy = ease(joy, if (won || (kart.drift != 0 && !kart.isOut)) 1f else 0f, 6f, seconds)
         worry = ease(worry, if (kart.sliding || kart.isPulled || (kart.onGrass && abs(kart.speed) > 12f) || abs(motion.sliding) > 9f) 1f else 0f, 6f, seconds)
         sad = ease(sad, if (lost) 1f else 0f, 3f, seconds)
+        fight = ease(fight, if (kart.fighting && !kart.isOut) 1f else 0f, 12f, seconds)
         revving = ease(revving, if (waiting) 1f else 0f, 8f, seconds)
         ready = ease(ready, if (waiting && race.countdown < 1f) 1f else 0f, 8f, seconds)
     }

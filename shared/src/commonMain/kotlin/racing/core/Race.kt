@@ -21,6 +21,7 @@ class Race(
     val inputs: List<KartInput> = List(kartCount) { KartInput() }
     val events = RaceEvents()
     val weapons = Weapons(this, seed)
+    private val fights = Fights(this, seed)
 
     var phase = Phase.COUNTDOWN; private set
 
@@ -77,6 +78,7 @@ class Race(
             val kart = karts[k]
             val input = inputs[k]
             if (!players[k] || kart.finished) drivers[k].drive(this, input, dt)
+            fights.control(kart, input, byComputer = !players[k] || kart.finished, dt)
             if (!players[k]) kart.catchUp = 1f + ((order[0].travelled - kart.travelled) / 1600f).coerceIn(0f, 0.04f)
             if (input.honk && !kart.isOut) honk(kart)
             val lapBefore = lapOf(kart)
@@ -89,6 +91,7 @@ class Race(
             }
         }
         separateKarts()
+        fights.step(dt)
         weapons.step(dt)
         knockOutShovedKarts()
         updatePlaces()
@@ -128,6 +131,7 @@ class Race(
             drivers[i].sync(s)
         }
         weapons.sync(s)
+        fights.sync(s)
         for (i in order.indices) order[i] = karts[s.byte(order[i].id)]
     }
 

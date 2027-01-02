@@ -1,6 +1,5 @@
 package racing.core
 
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sign
@@ -16,7 +15,10 @@ class GiftBox(val x: Float, val z: Float, val sample: Int) {
     val isThere: Boolean get() = wait <= 0f
 }
 
-/** A toilet plunger on a rope, flying to somebody's kart. */
+/**
+ * A toilet plunger on a rope, flying to somebody's kart. A driver who catches it slams it on the road, where it sticks.
+ * Its rope is still tied to the kart that fired it, and stops that kart when it has run out.
+ */
 class Plunger {
     var active = false; internal set
     var x = 0f; internal set
@@ -28,14 +30,19 @@ class Plunger {
     internal var speed = 0f
     var owner = -1; internal set
 
-    /** Flies against the race, back to somebody behind. */
-    internal var backwards = false
     var sample = 0; internal set
+
+    /** Stuck on the road, by the kart [pinnedBy]. Then [age] counts from that moment. */
+    var pinned = false; internal set
+    internal var pinnedBy = -1
+
+    /** Metres of rope that are out. The rope reels in while its kart comes closer, and never gives way again. */
+    var rope = 0f; internal set
 
     internal fun sync(s: StateStream) {
         active = s.flag(active)
         if (!active) return
-        backwards = s.flag(backwards)
+        pinned = s.flag(pinned)
         x = s.float(x)
         z = s.float(z)
         yaw = s.float(yaw)
@@ -43,6 +50,9 @@ class Plunger {
         speed = s.float(speed)
         owner = s.byte(owner)
         sample = s.int(sample)
+        if (!pinned) return
+        pinnedBy = s.byte(pinnedBy)
+        rope = s.float(rope)
     }
 }
 
@@ -119,7 +129,9 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             pickUp(kart)
         }
         for (box in boxes) if (!box.isThere) box.wait -= dt
-        for (plunger in plungers) if (plunger.active) fly(plunger, dt)
+        for (plunger in plungers) if (plunger.active) {
+            if (plunger.pinned) hold(plunger, dt) else fly(plunger, dt)
+        }
         for (kart in race.karts) pull(kart, dt)
         for (toilet in toilets) if (toilet.active) wander(toilet, dt)
     }
@@ -165,30 +177,24 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
     }
 
     private fun use(kart: Kart) {
-        if (kart.caughtFrom >= 0) {
-            // Back to whoever threw it, also when that kart is behind.
-            fire(kart, backwards = race.karts[kart.caughtFrom].travelled < kart.travelled)
-            kart.caughtFrom = -1
-            return
-        }
         if (kart.itemUses <= 0) return
         when (kart.item) {
-            Item.PLUNGER -> fire(kart, backwards = false)
+            Item.PLUNGER -> fire(kart)
             Item.TOILET -> drop(kart)
             Item.NONE -> return
         }
         if (--kart.itemUses == 0) kart.item = Item.NONE
     }
 
-    private fun fire(kart: Kart, backwards: Boolean) {
+    private fun fire(kart: Kart) {
         val plunger = plungers[nextPlunger]
         nextPlunger = (nextPlunger + 1) % plungers.size
         plunger.active = true
         plunger.age = 0f
         plunger.owner = kart.id
-        plunger.backwards = backwards
-        plunger.yaw = if (backwards) wrapAngle(kart.yaw + PI.toFloat()) else kart.yaw
-        plunger.speed = if (backwards) BACK_SPEED else maxOf(kart.speed, 20f) + PLUNGER_SPEED
+        plunger.pinned = false
+        plunger.yaw = kart.yaw
+        plunger.speed = maxOf(kart.speed, 20f) + PLUNGER_SPEED
         plunger.x = kart.x + sin(plunger.yaw) * 2.6f
         plunger.z = kart.z + cos(plunger.yaw) * 2.6f
         plunger.sample = kart.sample
@@ -235,7 +241,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         val far = distanceSquared(kart, owner.x, owner.z)
         val isBehind = owner.travelled < kart.travelled
         // It pops off when the other one has caught up, or is gone.
-        val arrived = kart.pullsForward && (!isBehind || far < ROPE_SHORTEST * ROPE_SHORTEST)
+        val arrived = !isBehind || far < ROPE_SHORTEST * ROPE_SHORTEST
         if (kart.pulled <= 0f || arrived || far > ROPE_LONGEST * ROPE_LONGEST || kart.isOut || owner.isOut || kart.safe > 0f) {
             kart.pulled = 0f
             race.events.add(EventType.UNSTUCK, kart.id)
@@ -245,7 +251,6 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         val length = kotlin.math.sqrt(far).coerceAtLeast(1f)
         kart.spin -= besideNose(kart, owner.x, owner.z) / length * ROPE_TURNS * dt
         kart.noseSpeed += ROPE_LIFTS * dt
-        if (!kart.pullsForward) return
         owner.pulling = 0.1f
         owner.spin += besideNose(owner, kart.x, kart.z) / length * ROPE_TURNS * dt
     }
@@ -267,21 +272,24 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         }
         for (kart in race.karts) {
             if (!canBeHit(kart) || kart.id == plunger.owner || kart.pulled > -PULL_REST) continue
-            val catching = kart.punchWait > PUNCH_COOLDOWN - CATCH_SECONDS && kart.caughtFrom < 0
+            val catching = kart.punchWait > PUNCH_COOLDOWN - CATCH_SECONDS
             val reach = if (catching) CATCH_REACH else PLUNGER_REACH
             if (distanceSquared(kart, plunger.x, plunger.z) > reach * reach) continue
-            plunger.active = false
-            val side = if (besideNose(kart, plunger.x, plunger.z) > 0f) 1f else -1f
             if (catching) {
-                kart.caughtFrom = plunger.owner
-                kart.punchSide = side.toInt()
+                // Slammed on the road right there, with all of the rope between it and its kart still out.
+                val owner = race.karts[plunger.owner]
+                plunger.pinned = true
+                plunger.pinnedBy = kart.id
+                plunger.age = 0f
+                plunger.rope = sqrt(distanceSquared(owner, plunger.x, plunger.z))
+                kart.punchSide = if (besideNose(kart, plunger.x, plunger.z) > 0f) 1 else -1
                 kart.show(Face.SMUG, 1.5f)
                 race.events.add(EventType.CATCH, kart.id)
                 return
             }
+            plunger.active = false
             kart.pulled = PULL_SECONDS
             kart.pulledBy = plunger.owner
-            kart.pullsForward = !plunger.backwards
             if (kart.height <= 0.1f) kart.riseSpeed = 2f
             kart.show(Face.SHOCKED, PULL_SECONDS)
             race.karts[plunger.owner].show(Face.SMUG, PULL_SECONDS)
@@ -291,11 +299,58 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         }
     }
 
+    /**
+     * A plunger that is stuck on the road is an anchor for the kart on the other end of its rope. That kart drives up
+     * to it and past it, and then the rope runs out: it takes away all speed along the rope and a little more, and
+     * because it is tied to the nose, it whips the kart around.
+     */
+    private fun hold(plunger: Plunger, dt: Float) {
+        plunger.age += dt
+        val kart = race.karts[plunger.owner]
+        if (plunger.age > PIN_SECONDS || kart.isOut || kart.safe > 0f || kart.finished) {
+            plunger.active = false
+            return
+        }
+        val dx = kart.x - plunger.x
+        val dz = kart.z - plunger.z
+        val far = sqrt(dx * dx + dz * dz)
+        plunger.rope = minOf(plunger.rope, maxOf(far, ROPE_PINNED))
+        if (far <= plunger.rope) return
+        val awayX = dx / far
+        val awayZ = dz / far
+        val leaving = kart.vx * awayX + kart.vz * awayZ
+        if (leaving <= 0f) return
+        if (leaving < YANK_FROM) {
+            // Too slow for a jerk: the rope only holds.
+            kart.vx -= awayX * leaving
+            kart.vz -= awayZ * leaving
+            return
+        }
+        val pushX = -awayX * leaving * (1f + YANK_BOUNCE)
+        val pushZ = -awayZ * leaving * (1f + YANK_BOUNCE)
+        kart.vx += pushX
+        kart.vz += pushZ
+        // The anchor is hardly ever straight behind. Whichever side it is on, the nose goes there.
+        val beside = besideNose(kart, plunger.x, plunger.z)
+        val side = if (abs(beside) > 0.05f) sign(beside) else if (kart.id % 2 == 0) 1f else -1f
+        kart.spin += side * (YANK_TURNS + abs(beside) / far * leaving * 0.2f)
+        // The back of the kart comes up.
+        kart.noseSpeed -= leaving * YANK_DIPS
+        if (kart.height <= 0.1f) kart.riseSpeed = 2.5f
+        kart.boosting = false
+        Collision.startSwirl(kart)
+        Collision.jolt(kart, pushX, pushZ, plunger.pinnedBy)
+        race.karts[plunger.pinnedBy].show(Face.SMUG, 1.5f)
+        race.karts[plunger.pinnedBy].stats.weaponHits++
+        race.events.add(EventType.YANK, kart.id)
+        plunger.active = false
+    }
+
     /** True while a plunger flies towards [kart] and is almost there, so a punch now can catch it. */
     fun plungerComesTo(kart: Kart): Boolean {
-        if (kart.caughtFrom >= 0 || kart.pulled > -PULL_REST || !canBeHit(kart)) return false
+        if (kart.pulled > -PULL_REST || !canBeHit(kart)) return false
         return plungers.any { plunger ->
-            if (!plunger.active || plunger.owner == kart.id) return@any false
+            if (!plunger.active || plunger.pinned || plunger.owner == kart.id) return@any false
             val dx = kart.x - plunger.x
             val dz = kart.z - plunger.z
             val ahead = dx * sin(plunger.yaw) + dz * cos(plunger.yaw)
@@ -307,7 +362,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
     /** Follows the bends of the road, and leans towards a kart close in front. */
     private fun plungerAim(plunger: Plunger): Float {
         val track = race.track
-        val ahead = track.wrap(plunger.sample + if (plunger.backwards) -5 else 5)
+        val ahead = track.wrap(plunger.sample + 5)
         val beside = track.offsetAt(plunger.x, plunger.z, plunger.sample)
         val offset = beside.coerceIn(-track.halfWidth * 0.9f, track.halfWidth * 0.9f)
         var goalX = track.x[ahead] + track.dirZ[ahead] * offset
@@ -407,7 +462,16 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
 
         /** A punch catches a plunger that arrives this soon after it. */
         private const val CATCH_SECONDS = 0.9f
-        private const val BACK_SPEED = 20f
+
+        /** A plunger that was slammed on the road lets go after this long, if its kart never ran out of rope. */
+        const val PIN_SECONDS = 5f
+
+        /** The least rope between an anchor and its kart. */
+        const val ROPE_PINNED = 7f
+        private const val YANK_FROM = 6f
+        private const val YANK_BOUNCE = 0.3f
+        private const val YANK_TURNS = 4.5f
+        private const val YANK_DIPS = 0.1f
         private const val PLUNGER_SIZE = 0.6f
         private const val PLUNGER_SIGHT = 22f
         private const val TOILET_REACH = 2.2f

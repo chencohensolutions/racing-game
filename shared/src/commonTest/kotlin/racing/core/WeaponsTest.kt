@@ -95,7 +95,7 @@ class WeaponsTest {
     }
 
     @Test
-    fun aPunchInTimeCatchesThePlungerAndItFliesBack() {
+    fun aPunchInTimePinsThePlungerOnTheRoadAndItsRopeStopsWhoFiredIt() {
         val race = race(ahead = 30f, left = 0f)
         val victim = race.karts[1]
         race.firePlunger(0)
@@ -107,18 +107,52 @@ class WeaponsTest {
         race.inputs[1].punch = true
         race.step()
         race.inputs[1].punch = false
-        repeat(60) { race.step() }
+        steps = 0
+        while (EventType.CATCH !in race.types() && steps++ < 60) race.step()
         assertTrue(EventType.CATCH in race.types())
+        val pin = race.weapons.plungers.single { it.active }
+        assertTrue(pin.pinned)
+        val x = pin.x
+        val z = pin.z
+        // Nothing happens to the one who fired while there is rope left: up to the plunger, and a little past it.
+        val owner = race.karts[0]
+        assertTrue(owner.speed > 25f)
+        steps = 0
+        while (EventType.YANK !in race.types() && steps++ < 240) {
+            race.step()
+            if (pin.active) assertEquals(x to z, pin.x to pin.z, "It stays where it was slammed down")
+        }
+        assertTrue(EventType.YANK in race.types(), "The rope never ran out")
         assertFalse(EventType.STUCK in race.types())
-        assertEquals(0, victim.caughtFrom)
+        // The rope took all speed away from the plunger, and whipped the kart around.
+        val away = (owner.vx * (owner.x - x) + owner.vz * (owner.z - z)) / kotlin.math.sqrt((owner.x - x) * (owner.x - x) + (owner.z - z) * (owner.z - z))
+        assertTrue(away < 0f, "Still leaving at $away")
+        assertTrue(owner.swirling)
+        assertFalse(pin.active)
+        assertEquals(1, victim.stats.weaponHits)
+        assertTrue(victim.speed > 25f, "The one who caught it drives on, at ${victim.speed}")
+    }
 
-        race.inputs[1].useItem = true
+    @Test
+    fun aPinnedPlungerLetsGoWhenItsKartStaysAway() {
+        val race = race(ahead = 30f, left = 0f)
+        race.firePlunger(0)
+        var steps = 0
+        while (!race.weapons.plungerComesTo(race.karts[1]) && steps++ < 200) race.step()
+        repeat(15) { race.step() }
+        race.inputs[1].punch = true
         race.step()
-        race.inputs[1].useItem = false
-        assertEquals(-1, victim.caughtFrom)
-        repeat(120) { race.step() }
-        val stuck = (0 until race.events.size).first { race.events.type(it) == EventType.STUCK }
-        assertEquals(0, race.events.kart(stuck), "The thrower is hit by the own plunger")
+        race.inputs[1].punch = false
+        while (race.weapons.plungers.none { it.pinned } && steps++ < 400) race.step()
+        // The one who fired stops short of it.
+        KartPhysics.setSpeed(race.karts[0], 0f)
+        race.inputs[0].set(0f, boost = false, honk = false)
+        repeat((Weapons.PIN_SECONDS * 60).toInt() + 5) {
+            KartPhysics.setSpeed(race.karts[0], 0f)
+            race.step()
+        }
+        assertFalse(race.weapons.plungers.any { it.active })
+        assertFalse(EventType.YANK in race.types())
     }
 
     @Test

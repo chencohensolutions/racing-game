@@ -80,6 +80,11 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
             return
         }
         if (kart.isOut) return
+        // A fight raises a cloud between the two drivers. It travels along with them.
+        if (kart.fighting && wait(kart, 0.07f, seconds)) {
+            add(pose, kart.fightSide * 1.3f, 0.1f, 0.42f, 3.5f, height = 1.9f, along = kart.speed)
+            return
+        }
         var most = 0f
         for (value in puppet.dust) most = maxOf(most, value)
         if (most <= 0f || !wait(kart, 0.11f - 0.06f * most, seconds)) return
@@ -103,7 +108,7 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
     }
 
     /** [side] and [ahead] are metres from the middle of the kart. */
-    private fun add(pose: KartPose, side: Float, ahead: Float, size: Float, spread: Float, up: Float = 0f, height: Float = 0.35f) {
+    private fun add(pose: KartPose, side: Float, ahead: Float, size: Float, spread: Float, up: Float = 0f, height: Float = 0.35f, along: Float = 0f) {
         val puff = puffs[next]
         next = (next + 1) % puffs.size
         val s = sin(pose.yaw)
@@ -112,9 +117,9 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
         puff.x = pose.x + c * side + s * ahead
         puff.y = pose.y + height
         puff.z = pose.z - s * side + c * ahead
-        puff.speedX = (random.next() - 0.5f) * spread
+        puff.speedX = s * along + (random.next() - 0.5f) * spread
         puff.speedY = 0.8f + random.next() * (1.2f + up)
-        puff.speedZ = (random.next() - 0.5f) * spread
+        puff.speedZ = c * along + (random.next() - 0.5f) * spread
         puff.size = size * (0.75f + random.next() * 0.5f)
         puff.life = 0.45f + random.next() * 0.3f
         puff.age = 0f

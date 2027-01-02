@@ -7,6 +7,7 @@ import racing.core.Weapons
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -37,7 +38,12 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
         for (i in plungers.indices) {
             val plunger = weapons.plungers[i]
             if (!plunger.active) ground.hide(plungers[i])
-            else {
+            else if (plunger.pinned) {
+                // Upside down on the road, still shaking from the slam, and it lets go with a pop at the end.
+                val shake = sin(plunger.age * 34f) * 0.35f * exp(-plunger.age * 6f)
+                val size = SIZE * minOf(1f, (Weapons.PIN_SECONDS - plunger.age) * 6f).coerceAtLeast(0.05f)
+                ground.place(plungers[i], matrix.set(plunger.x, Track.ROAD_HEIGHT + INSIDE * SIZE, plunger.z, yaw = plunger.yaw, pitch = PI.toFloat() / 2 + shake, roll = shake * 0.6f, scaleX = size), plunger.sample)
+            } else {
                 val wobble = wobble(plunger.age)
                 ground.place(plungers[i], matrix.set(plunger.x, FLIGHT, plunger.z, yaw = plunger.yaw + wobble, pitch = wobble * 0.6f, roll = plunger.age * 9f, scaleX = SIZE), plunger.sample)
             }
@@ -68,11 +74,6 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
                 val yaw = atan2(pose.x - to.x, pose.z - to.z)
                 val shake = sin(clock * 38f) * 0.02f
                 ground.place(held[i], matrix.set(pose.x - sin(yaw) * STUCK_AT, pose.y + 1f, pose.z - cos(yaw) * STUCK_AT, yaw = yaw + shake, pitch = shake, scaleX = SIZE), pose.sample)
-            } else if (karts[i].caughtFrom >= 0) {
-                // Held up over the driver's head, ready to throw.
-                val pose = poses[i]
-                val wobble = sin(clock * 11f + i) * 0.08f
-                ground.place(held[i], matrix.set(pose.x, pose.y + HELD_UP + wobble, pose.z, yaw = pose.yaw, roll = wobble, scaleX = SIZE), pose.sample)
             } else ground.hide(held[i])
         }
         var rope = 0
@@ -80,7 +81,13 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
             val end = poses[i]
             drawRope(rope++, poses[karts[i].pulledBy], end.x, end.y + 1f, end.z, STUCK_AT + LENGTH - INSIDE, end.sample, tight = true)
         }
-        for (plunger in weapons.plungers) if (plunger.active && rope < ROPES) {
+        for (plunger in weapons.plungers) if (plunger.active && plunger.pinned && rope < ROPES) {
+            // From the top of the stick to the kart that is tied to it. Slack on the road until it is nearly all out.
+            val from = poses[plunger.owner]
+            val far = sqrt((from.x - plunger.x) * (from.x - plunger.x) + (from.z - plunger.z) * (from.z - plunger.z))
+            drawRope(rope++, from, plunger.x, Track.ROAD_HEIGHT + (LENGTH - INSIDE) * SIZE, plunger.z, 0f, plunger.sample, tight = far > plunger.rope - 2f)
+        }
+        for (plunger in weapons.plungers) if (plunger.active && !plunger.pinned && rope < ROPES) {
             // It turns in the air, so the end of its stick is not always on the line to the one who threw it.
             val yaw = plunger.yaw + wobble(plunger.age)
             val stick = LENGTH - INSIDE
@@ -142,7 +149,6 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
 
     private companion object {
         const val START = 0.7f
-        const val HELD_UP = 3.3f
         const val SIZE = 1.25f
 
         /** From the cup of the plunger to the end of its stick. */

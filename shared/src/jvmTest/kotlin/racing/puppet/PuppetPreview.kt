@@ -1,6 +1,7 @@
 package racing.puppet
 
 import racing.core.EventType
+import racing.core.KartPhysics
 import racing.core.KartPose
 import racing.core.OffRoadRescue
 import racing.core.Race
@@ -51,6 +52,17 @@ class PuppetPreview {
                 "drive" -> session.setPlayerInput(0, steer = if (racing < 0.8f) 0f else sin(racing * 1.7f).coerceIn(-0.9f, 0.9f), boost = racing > 3.2f && racing < 4.6f, honk = abs(racing - 5.2f) < 0.02f)
                 // For showing off: the computer drives, as well as it can.
                 "show" -> {}
+                // Two karts side by side: their drivers fight, and kart 0 slaps faster.
+                "fight" -> {
+                    session.setPlayerInput(0, steer = 0f, boost = false, punch = frame % 7 == 0)
+                    if (abs(racing - 2.5f) < 0.5f / rate) {
+                        val other = session.race.karts[1]
+                        val kart = session.race.karts[0]
+                        val offset = track.offsetAt(kart.x, kart.z, kart.sample)
+                        KartPhysics.place(other, track, track.distanceAt(kart.x, kart.z, kart.sample), offset + if (offset > 0f) -2.6f else 2.6f)
+                        KartPhysics.setSpeed(other, kart.speed)
+                    }
+                }
                 "drift" -> session.setPlayerInput(0, steer = if (racing < 2f) 0f else if (racing < 4.5f) 1f else -1f, boost = false)
                 // Shoved off the road after two seconds, and the whole way back.
                 "out" -> {

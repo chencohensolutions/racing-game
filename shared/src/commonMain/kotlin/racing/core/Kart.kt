@@ -119,18 +119,12 @@ class Kart(val id: Int) {
     var item = Item.NONE; internal set
     var itemUses = 0; internal set
 
-    /** The kart whose plunger this one caught and still holds up, or -1. */
-    var caughtFrom = -1; internal set
-
     /** Seconds that a plunger on a rope still holds this kart back. Below 0 it rests, so nobody gets stuck again and again. */
     internal var pulled = -Weapons.PULL_REST
 
     /** The kart at the other end of the rope, when [isPulled]. */
     var pulledBy = -1; internal set
     val isPulled: Boolean get() = pulled > 0f
-
-    /** False when the plunger was thrown back to somebody behind, who can't pull anyone forwards. */
-    internal var pullsForward = true
 
     /** Above 0 while the rope pulls this kart forwards. */
     internal var pulling = 0f
@@ -155,6 +149,18 @@ class Kart(val id: Int) {
     /** 1 when the glove flies out to the left, -1 to the right. */
     var punchSide = 1; internal set
     var punchWait = 0f; internal set
+
+    /** Seconds that a fight with the driver of kart [fightWith] still lasts. Nobody steers meanwhile. See [Fights]. */
+    var fight = 0f; internal set
+    val fighting: Boolean get() = fight > 0f
+    var fightWith = -1; internal set
+
+    /** 1 when the other kart is on the left, -1 on the right. */
+    var fightSide = 1; internal set
+
+    /** Slaps landed in this fight. */
+    var fightHits = 0; internal set
+    internal var fightRest = 0f
 
     val stats = KartStats()
 
@@ -288,21 +294,24 @@ class Kart(val id: Int) {
         faceTime = s.float(faceTime)
         airTime = s.float(airTime)
         topSpeed = s.float(topSpeed)
+        fight = s.float(fight)
+        fightRest = s.float(fightRest)
         boosting = s.flag(boosting)
         onGrass = s.flag(onGrass)
         finished = s.flag(finished)
         recovering = s.flag(recovering)
         inLoop = s.flag(inLoop)
-        pullsForward = s.flag(pullsForward)
         loose = s.flag(loose)
         tipped = s.flag(tipped)
         drift = s.byte(drift)
         place = s.byte(place)
         itemUses = s.byte(itemUses)
         punchSide = s.byte(punchSide)
-        caughtFrom = s.byte(caughtFrom)
         shovedBy = s.byte(shovedBy)
         pulledBy = s.byte(pulledBy)
+        fightWith = s.byte(fightWith)
+        fightSide = s.byte(fightSide)
+        fightHits = s.byte(fightHits)
         sample = s.int(sample)
         outStage = OutStage.entries[s.byte(outStage.ordinal)]
         face = Face.entries[s.byte(face.ordinal)]
@@ -329,6 +338,10 @@ class KartStats {
     var driftSeconds = 0f; internal set
     var backwardsSeconds = 0f; internal set
 
+    /** Fights between drivers, and how many of them this one won. */
+    var fights = 0; internal set
+    var fightsWon = 0; internal set
+
     internal fun sync(s: StateStream) {
         honks = s.int(honks)
         wallHits = s.int(wallHits)
@@ -338,6 +351,8 @@ class KartStats {
         knockouts = s.int(knockouts)
         driftSeconds = s.float(driftSeconds)
         backwardsSeconds = s.float(backwardsSeconds)
+        fights = s.int(fights)
+        fightsWon = s.int(fightsWon)
     }
 }
 

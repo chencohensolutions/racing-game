@@ -17,7 +17,7 @@ interface Link {
 
 internal enum class Message { HELLO, LOBBY, START, INPUT, STATE }
 
-internal const val PROTOCOL = 6
+internal const val PROTOCOL = 7
 
 /** What one player did in one step, small enough to send 60 times a second. */
 internal class InputLog {
