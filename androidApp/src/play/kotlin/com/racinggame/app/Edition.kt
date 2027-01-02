@@ -17,5 +17,5 @@ class Edition(context: Context) {
     fun onHidden(idle: Boolean) {}
 
     @Composable
-    fun Corner() {}
+    fun Corner() = PrivacyCorner()
 }
