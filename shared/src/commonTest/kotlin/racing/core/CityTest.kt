@@ -304,6 +304,21 @@ class CityTest {
     }
 
     @Test
+    fun aHugeTileOfPlacesBecomesAShortList() {
+        fun shop(name: String, sure: Float, category: String) = Drawn(listOf(2048, 2048), closed = false, mapOf(
+            "@name" to name, "confidence" to sure, "basic_category" to "restaurant", "taxonomy" to "{\"primary\":\"$category\",\"hierarchy\":[]}", "phones" to "x".repeat(5000),
+        ))
+        val tile = TileWriter().apply { layer("place", listOf(shop("Corner\tPizza", 0.9f, "pizza_restaurant"), shop("Closed", 0.2f, "restaurant"), shop("Law", 0.9f, "lawyer"))) }.toBytes()
+        val short = shortenPlaces(BytesInMemory(tile))
+        assertTrue(short.size < 200, "Still ${short.size} bytes")
+        val places = readPlaces(short, { it }, { _, _ -> true })
+        assertEquals(listOf("Corner Pizza", "Law"), places.map { it.name })
+        assertEquals("🍕", places.first().icon)
+        assertEquals(2048f, places.first().x)
+        assertFailsWith<IllegalArgumentException> { shortenPlaces(BytesInMemory(tile.copyOf(tile.size / 2))) }
+    }
+
+    @Test
     fun aTileIsFoundInsideAnArchive() {
         assertEquals(315795692L, TileArchive.numberOf(14, MapTile(9774, 6649)))
         assertEquals(76L, TileArchive.numberOf(3, MapTile(5, 2)))
@@ -434,7 +449,10 @@ private class TileWriter {
         }
         for (key in keys) part(3, key.encodeToByteArray())
         for (value in values) inner(4) {
-            if (value is String) part(1, value.encodeToByteArray()) else {
+            if (value is String) part(1, value.encodeToByteArray()) else if (value is Float) {
+                number(2 shl 3 or 5)
+                for (k in 0..3) out += (value.toRawBits() ushr (8 * k)).toByte()
+            } else {
                 number(4 shl 3)
                 number(value as Int)
             }

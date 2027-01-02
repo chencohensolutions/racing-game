@@ -22,11 +22,17 @@ import racing.core.FilePart
 import racing.core.MapTile
 import racing.core.StreetMap
 import racing.core.TileArchive
+import racing.core.TileBytes
+import racing.core.shortenPlaces
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
 import kotlin.concurrent.thread
@@ -174,7 +180,7 @@ class Streets(context: Context) {
     }
 
     private fun fileOf(tile: MapTile) = File(folder, "${tile.x}_${tile.y}.pbf")
-    private fun placesOf(tile: MapTile) = File(folder, "${tile.x}_${tile.y}.places")
+    private fun placesOf(tile: MapTile) = File(folder, "${tile.x}_${tile.y}.shops")
     private fun isFresh(file: File) = file.exists() && System.currentTimeMillis() - file.lastModified() < KEEP
 
     /** Gets the squares that are missing or old, and forgets other places. */
@@ -226,11 +232,35 @@ class Streets(context: Context) {
             var step = archive.find(root, StreetMap.ZOOM, tile)
             var depth = 0
             while (step != null && !step.isTile && depth++ < 3) step = archive.find(unpack(read(step.part)), StreetMap.ZOOM, tile)
-            save(if (step?.isTile == true) unpack(read(step.part)) else ByteArray(0), placesOf(tile))
+            save(if (step?.isTile == true) shops("${PLACES}tiles/$edition/places.pmtiles", step.part) else ByteArray(0), placesOf(tile))
         }
     }
 
-    private fun get(address: String, part: FilePart? = null): ByteArray {
+    /**
+     * What the game needs of one square of places. In the middle of a big city the whole square is 50 MB, more than a phone gives
+     * a game, so it goes straight into a file.
+     */
+    private fun shops(address: String, part: FilePart): ByteArray {
+        if (part.length !in 1..MOST_BYTES) throw IOException("A square of ${part.length} bytes")
+        val whole = File(folder, "whole.part")
+        try {
+            get(address, part) { packed -> GZIPInputStream(packed).use { from -> whole.outputStream().use { from.copyTo(it) } } }
+            return RandomAccessFile(whole, "r").use { shortenPlaces(BytesInFile(it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.length()))) }
+        } finally {
+            whole.delete()
+        }
+    }
+
+    private class BytesInFile(private val buffer: ByteBuffer) : TileBytes {
+        override val size get() = buffer.limit()
+        override fun get(at: Int) = buffer.get(at)
+        override fun copy(from: Int, until: Int) = ByteArray(until - from).also { (buffer.duplicate().position(from) as ByteBuffer).get(it) }
+    }
+
+    private fun get(address: String, part: FilePart? = null): ByteArray = get(address, part) { it.readBytes() } ?: ByteArray(0)
+
+    /** Null when there is nothing at this address. */
+    private fun <T> get(address: String, part: FilePart?, read: (InputStream) -> T): T? {
         val connection = URL(address).openConnection() as HttpURLConnection
         // After a good answer the line to the server stays open for the next question, which saves time.
         var isGood = false
@@ -242,12 +272,12 @@ class Streets(context: Context) {
                 connection.setRequestProperty("Range", "bytes=${part.offset}-${part.offset + part.length - 1}")
                 // Without this answer, the whole file would come.
                 if (connection.responseCode != 206) throw IOException("The places server said ${connection.responseCode}")
-                return connection.inputStream.use { it.readBytes() }.also { isGood = true }
+                return connection.inputStream.use(read).also { isGood = true }
             }
             // Open sea and the like.
-            if (connection.responseCode == 204) return ByteArray(0)
+            if (connection.responseCode == 204) return null
             if (connection.responseCode != 200) throw IOException("The map server said ${connection.responseCode}")
-            return connection.inputStream.use { it.readBytes() }.also { isGood = true }
+            return connection.inputStream.use(read).also { isGood = true }
         } finally {
             if (!isGood) connection.disconnect()
         }
