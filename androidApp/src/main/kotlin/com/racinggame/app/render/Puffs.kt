@@ -33,10 +33,7 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
         fade(seconds)
     }
 
-    /** A watermelon bursting on a kart. */
-    fun splash(pose: KartPose) = repeat(10) { add(pose, 0f, 0f, 0.3f, 11f) }
-
-    fun fade(seconds: Float) {
+    private fun fade(seconds: Float) {
         for (puff in puffs) {
             if (puff.age >= puff.life) continue
             puff.age += seconds
@@ -58,6 +55,7 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
         when (type) {
             EventType.WALL_HIT, EventType.DRIFT_BURST -> repeat(4) { add(pose, 0f, -1f, 0.32f, 3f) }
             EventType.OUT -> repeat(8) { add(pose, 0f, 0f, 0.6f, 9f) }
+            EventType.STUCK, EventType.UNSTUCK -> repeat(4) { add(pose, 0f, -1.6f, 0.28f, 6f) }
             EventType.PUNCH_HIT -> repeat(4) { add(pose, 0f, 0f, 0.3f, 7f) }
             EventType.PICK_UP, EventType.CATCH -> repeat(4) { add(pose, 0f, 1f, 0.25f, 6f) }
             EventType.SWIRL -> repeat(5) { add(pose, 0f, 0f, 0.35f, 6f) }

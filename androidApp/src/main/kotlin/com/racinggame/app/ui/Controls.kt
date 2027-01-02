@@ -1,5 +1,6 @@
 package com.racinggame.app.ui
 
+import android.graphics.Paint
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -137,21 +138,24 @@ internal fun RoundButton(
     }
 }
 
+/** Phones before Android 12 have no picture of a plunger. */
+private val PLUNGER = if (Paint().hasGlyph("🪠")) "🪠" else "🧲"
+
 @Composable
 internal fun DriveButtons(game: RaceGame, modifier: Modifier) {
     Box(modifier.size(210.dp, 205.dp)) {
         RoundButton("HONK", Ink.pink, 54.dp, 13.sp, Modifier.align(Alignment.TopStart).offset(x = 12.dp, y = 30.dp)) { if (it) game.honk() }
         RoundButton(
-            if (game.melonComes) "CATCH!" else "PUNCH", if (game.melonComes) Ink.green else if (game.punchReady) Ink.red else Ink.faded,
-            76.dp, 18.sp, Modifier.align(Alignment.BottomStart), if (game.melonComes) Ink.dark else Ink.cream, label = "Punch",
+            if (game.plungerComes) "CATCH!" else "PUNCH", if (game.plungerComes) Ink.green else if (game.punchReady) Ink.red else Ink.faded,
+            76.dp, 18.sp, Modifier.align(Alignment.BottomStart), if (game.plungerComes) Ink.dark else Ink.cream, label = "Punch",
         ) { if (it) game.punch() }
         val (text, colour) = when (game.item) {
             Item.NONE -> "🎁" to Ink.faded
-            Item.MELON -> "🍉${game.itemUses}" to Ink.green
+            Item.PLUNGER -> "$PLUNGER${game.itemUses}" to Ink.green
             Item.GREASE -> "🛢${game.itemUses}" to Ink.blue
         }
         RoundButton(
-            if (game.holdsMelon) "THROW" else text, if (game.holdsMelon) Ink.green else colour, 74.dp, if (game.holdsMelon) 17.sp else 22.sp,
+            if (game.holdsPlunger) "THROW" else text, if (game.holdsPlunger) Ink.green else colour, 74.dp, if (game.holdsPlunger) 17.sp else 22.sp,
             Modifier.align(Alignment.TopEnd).offset(x = (-10).dp), label = "Use item",
         ) { if (it) game.useItem() }
         RoundButton("BOOST", Ink.yellow, 96.dp, 23.sp, Modifier.align(Alignment.BottomEnd), meter = { game.meter }) { game.boost = it }

@@ -85,7 +85,6 @@ class RaceRenderer(
     private val ground = Ground(engine.transformManager, layout.track)
     private var karts = emptyList<KartView>()
     private lateinit var puffs: Puffs
-    private lateinit var juice: Puffs
     private lateinit var weapons: WeaponsView
 
     private var pointer = 0
@@ -106,7 +105,6 @@ class RaceRenderer(
         val kartCount = game.race.karts.size
         for (i in 0 until kartCount) toLoad += { karts += KartView(engine.transformManager, ground, models.load("kart_$i"), i) }
         toLoad += { puffs = Puffs(ground, models.loadMany("puff", PUFFS, shadows = false)) }
-        toLoad += { juice = Puffs(ground, models.loadMany("juice", JUICE, shadows = false)) }
         toLoad += { weapons = WeaponsView(ground, models, game.race.weapons, kartCount) }
 
         game.onEvent = ::onEvent
@@ -179,7 +177,6 @@ class RaceRenderer(
         }
         for (i in karts.indices) if (i < session.race.karts.size) karts[i].update(session.race.karts[i], session.poses[i], seconds) else karts[i].hide()
         puffs.update(session.race.karts, session.poses, seconds)
-        juice.fade(seconds)
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
         showNextGate(seconds)
         chase.update(game.playerKart, session.poses[game.player], seconds)
@@ -198,10 +195,9 @@ class RaceRenderer(
     private fun onEvent(type: EventType, kart: Int) {
         if (kart < 0) return
         puffs.burst(type, game.session.poses[kart])
-        if (type == EventType.SPLAT) juice.splash(game.session.poses[kart])
         if (kart != game.player) return
         when (type) {
-            EventType.WALL_HIT, EventType.BUMP, EventType.SWIRL, EventType.PUNCH_HIT, EventType.SPLAT, EventType.SLIP, EventType.KNOCKOUT, EventType.OUT -> {
+            EventType.WALL_HIT, EventType.BUMP, EventType.SWIRL, EventType.PUNCH_HIT, EventType.STUCK, EventType.SLIP, EventType.KNOCKOUT, EventType.OUT -> {
                 chase.bump()
                 surfaceView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
@@ -318,6 +314,5 @@ class RaceRenderer(
         const val LOAD_FOR = 12_000_000L
         val MIRROR_SCENERY = setOf(PropKind.HILL, PropKind.DONUT_ARCH)
         val WARM_UP_MIRROR = ScreenArea(0, 0, 64, 16)
-        const val JUICE = 30
     }
 }

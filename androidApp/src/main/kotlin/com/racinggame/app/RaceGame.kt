@@ -66,8 +66,8 @@ class RaceGame(context: Context) {
     var meter by mutableFloatStateOf(0f); private set
     var item by mutableStateOf(Item.NONE); private set
     var itemUses by mutableIntStateOf(0); private set
-    var holdsMelon by mutableStateOf(false); private set
-    var melonComes by mutableStateOf(false); private set
+    var holdsPlunger by mutableStateOf(false); private set
+    var plungerComes by mutableStateOf(false); private set
     var punchReady by mutableStateOf(true); private set
     var banner by mutableStateOf(""); private set
 
@@ -224,7 +224,7 @@ class RaceGame(context: Context) {
                 EventType.HONK -> if (kart == player && banner.isEmpty()) showBanner("HONK!", 0.6f)
                 EventType.KNOCKOUT -> if (kart == player) showBanner("Bye, ${Racers.all[events.kart(i + 1)].name}!", 1.4f)
                 EventType.BIG_AIR -> if (kart == player) showBanner("Big air!", 0.9f)
-                EventType.SPLAT -> if (kart == player) showBanner("Splat!", 0.9f)
+                EventType.STUCK -> if (kart == player) showBanner("Plunged!", 0.9f)
                 EventType.CATCH -> if (kart == player) showBanner("Caught it!", 0.9f)
                 EventType.SLIP -> if (kart == player) showBanner("Grease!", 0.9f)
                 EventType.PUNCH_HIT -> if (kart == player) showBanner("Ouch!", 0.7f)
@@ -259,8 +259,8 @@ class RaceGame(context: Context) {
         item = playerKart.item
         itemUses = playerKart.itemUses
         punchReady = playerKart.punchWait <= 0f
-        holdsMelon = playerKart.caughtFrom >= 0
-        melonComes = punchReady && race.weapons.melonComesTo(playerKart)
+        holdsPlunger = playerKart.caughtFrom >= 0
+        plungerComes = punchReady && race.weapons.plungerComesTo(playerKart)
         meter = (playerKart.boostMeter * 60).toInt() / 60f
         if (playerKart.outStage == OutStage.DRAGGING && banner.isEmpty()) showBanner("Hold BOOST to pull!", 0.3f)
         if (++frames % 8 == 0) progressTick++

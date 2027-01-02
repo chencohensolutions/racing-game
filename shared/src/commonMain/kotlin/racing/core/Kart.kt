@@ -119,8 +119,21 @@ class Kart(val id: Int) {
     var item = Item.NONE; internal set
     var itemUses = 0; internal set
 
-    /** The kart whose watermelon this one caught and still holds up, or -1. */
+    /** The kart whose plunger this one caught and still holds up, or -1. */
     var caughtFrom = -1; internal set
+
+    /** Seconds that a plunger on a rope still holds this kart back. Below 0 it rests, so nobody gets stuck again and again. */
+    internal var pulled = -Weapons.PULL_REST
+
+    /** The kart at the other end of the rope, when [isPulled]. */
+    var pulledBy = -1; internal set
+    val isPulled: Boolean get() = pulled > 0f
+
+    /** False when the plunger was thrown back to somebody behind, who can't pull anyone forwards. */
+    internal var pullsForward = true
+
+    /** Above 0 while the rope pulls this kart forwards. */
+    internal var pulling = 0f
 
     // Only for open streets, see [Town]. Races with friends are never there, so these are not sent.
     /** Number of the last checkpoint it drove through, counting on over all laps. -1 before the start line. */
@@ -219,6 +232,8 @@ class Kart(val id: Int) {
         honkWait = s.float(honkWait)
         wallWait = s.float(wallWait)
         shoved = s.float(shoved)
+        pulled = s.float(pulled)
+        pulling = s.float(pulling)
         catchUp = s.float(catchUp)
         faceTime = s.float(faceTime)
         airTime = s.float(airTime)
@@ -228,6 +243,7 @@ class Kart(val id: Int) {
         finished = s.flag(finished)
         recovering = s.flag(recovering)
         inLoop = s.flag(inLoop)
+        pullsForward = s.flag(pullsForward)
         drift = s.byte(drift)
         outSide = s.byte(outSide)
         place = s.byte(place)
@@ -235,6 +251,7 @@ class Kart(val id: Int) {
         punchSide = s.byte(punchSide)
         caughtFrom = s.byte(caughtFrom)
         shovedBy = s.byte(shovedBy)
+        pulledBy = s.byte(pulledBy)
         sample = s.int(sample)
         outStage = OutStage.entries[s.byte(outStage.ordinal)]
         face = Face.entries[s.byte(face.ordinal)]
@@ -277,6 +294,10 @@ internal object KartRules {
     const val TOP_SPEED = 36f
     const val ACCELERATION = 17f
     const val BOOST_SPEED = 15f
+
+    /** More speed for the one who pulls on a rope, and the share of it that is left for the one with the plunger on. */
+    const val ROPE_SPEED = 10f
+    const val HELD_BACK = 0.6f
     const val BOOST_ACCELERATION = 42f
     const val TURN_RATE = 1.9f
     const val DRIFT_TURN_RATE = 2.5f
@@ -415,13 +436,14 @@ internal object KartPhysics {
                 ahead *= before / after
                 sideways *= before / after
             }
-            val fast = kart.boosting || kart.burst > 0f
-            var target = kart.topSpeed * kart.catchUp * (1f - 0.1f * abs(kart.steer)) + if (fast) KartRules.BOOST_SPEED else 0f
+            val fast = kart.boosting || kart.burst > 0f || kart.pulling > 0f
+            var target = kart.topSpeed * kart.catchUp * (1f - 0.1f * abs(kart.steer)) + if (kart.boosting || kart.burst > 0f) KartRules.BOOST_SPEED else if (kart.pulling > 0f) KartRules.ROPE_SPEED else 0f
+            if (kart.isPulled) target *= KartRules.HELD_BACK
             if (kart.inLoop) target += LOOP_SPEED
             target *= 1f - 0.45f * kart.slope
             if (kart.onGrass) target *= KartRules.GRASS_SPEED
             if (kart.recovering) target *= 0.5f
-            ahead = approach(ahead, target, (if (fast) KartRules.BOOST_ACCELERATION else KartRules.ACCELERATION) * dt)
+            ahead = approach(ahead, target, (if (fast || kart.isPulled) KartRules.BOOST_ACCELERATION else KartRules.ACCELERATION) * dt)
         }
         kart.speed = ahead
         kart.vx = s * ahead + c * sideways
