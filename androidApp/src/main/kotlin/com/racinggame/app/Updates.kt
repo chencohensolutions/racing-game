@@ -99,7 +99,11 @@ class Updates(context: Context) {
         lastCheck = time
         inBackground(
             // Being offline is normal for this game, so a check by itself never complains.
-            failed = { if (now) state = State.Failed("Can't reach GitHub") },
+            failed = {
+                // Look again the next time the game comes to the screen.
+                lastCheck = 0L
+                if (now) state = State.Failed("Can't reach GitHub")
+            },
             action = { newest() },
         ) { found ->
             release = found

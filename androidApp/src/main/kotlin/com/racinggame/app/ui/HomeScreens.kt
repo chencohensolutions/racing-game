@@ -79,7 +79,7 @@ private fun UpdateCorner(updates: Updates) {
 
 @Composable
 private fun UpdateNote(text: String) {
-    PuffyBox(Modifier.widthIn(max = 260.dp), Ink.cream, 18.dp, PaddingValues(14.dp, 8.dp)) { Words(text, 14.sp) }
+    PuffyBox(Modifier.widthIn(max = 190.dp), Ink.cream, 18.dp, PaddingValues(14.dp, 8.dp)) { Words(text, 14.sp) }
 }
 
 @Composable
