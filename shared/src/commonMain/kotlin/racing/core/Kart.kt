@@ -42,10 +42,10 @@ class KartInput {
 }
 
 /**
- * What happens to a kart that was shoved off the road: it flies and lands on its roof, the driver climbs out,
- * flips it over, drags it back to the road and jumps in.
+ * What happens to a kart that was pushed off the road and tips over: it tumbles until it lies still. On its wheels it drives
+ * on. Otherwise the driver climbs out, flips it over, drags it back to the road and jumps in.
  */
-enum class OutStage(val seconds: Float) { RACING(0f), FLYING(0.95f), CLIMBING(0.35f), FLIPPING(0.45f), DRAGGING(0.6f), JUMPING_IN(0.25f) }
+enum class OutStage(val seconds: Float) { RACING(0f), FLYING(1.6f), CLIMBING(0.35f), FLIPPING(0.45f), DRAGGING(0.6f), JUMPING_IN(0.25f) }
 
 enum class Face { HAPPY, SMUG, SHOCKED, DIZZY }
 
@@ -87,8 +87,6 @@ class Kart(val id: Int) {
 
     /** How far the current [outStage] is, 0 to 1. */
     var outProgress = 0f; internal set
-    /** 1 when it was shoved off to the left, -1 to the right. */
-    var outSide = 1; internal set
     val isOut: Boolean get() = outStage != OutStage.RACING
 
     /** Seconds in which nobody can touch this kart, just after it came back. */
@@ -166,6 +164,7 @@ class Kart(val id: Int) {
     internal var noseSpeed = 0f
     internal var roll = 0f
     internal var rollSpeed = 0f
+    internal var middle = 0f
     internal var lastVx = 0f
     internal var lastVz = 0f
     internal val wheelGround = FloatArray(Chassis.WHEELS) { Track.ROAD_HEIGHT }
@@ -216,6 +215,16 @@ class Kart(val id: Int) {
     internal var wayOut = 0f
     internal var shoved = 0f
     internal var shovedBy = -1
+
+    /** True after a hard push from the side, until the tyres hold again. */
+    internal var loose = false
+
+    /** What other karts pushed it sideways lately, in metres a second. */
+    internal var strain = 0f
+
+    /** True once it has tipped over, and the angle from which the driver turns it back. */
+    internal var tipped = false
+    internal var tippedFrom = 0f
     internal var catchUp = 1f
     internal var faceTime = 0f
     internal var inLoop = false
@@ -250,6 +259,9 @@ class Kart(val id: Int) {
         noseSpeed = s.float(noseSpeed)
         roll = s.float(roll)
         rollSpeed = s.float(rollSpeed)
+        middle = s.float(middle)
+        strain = s.float(strain)
+        tippedFrom = s.float(tippedFrom)
         lastVx = s.float(lastVx)
         lastVz = s.float(lastVz)
         press = s.float(press)
@@ -282,8 +294,9 @@ class Kart(val id: Int) {
         recovering = s.flag(recovering)
         inLoop = s.flag(inLoop)
         pullsForward = s.flag(pullsForward)
+        loose = s.flag(loose)
+        tipped = s.flag(tipped)
         drift = s.byte(drift)
-        outSide = s.byte(outSide)
         place = s.byte(place)
         itemUses = s.byte(itemUses)
         punchSide = s.byte(punchSide)
@@ -345,6 +358,9 @@ internal object KartRules {
     const val TYRE_GRIP = 3.6f
     const val DRIFT_GRIP = 3.6f
     const val SLIPPERY_GRIP = 2f
+
+    /** Tyres that slide sideways hold much less than tyres that roll. */
+    const val LOOSE_GRIP = 0.6f
     const val WET_GRIP = 1.5f
     const val WET_SECONDS = 2f
     const val SLIDE_SECONDS = 1.2f
@@ -370,7 +386,7 @@ internal object KartRules {
     /** Share of the speed left with all wheels on grass. */
     const val GRASS_SPEED = 0.88f
 
-    /** A kart that crosses the edge this soon after a hard shove flies off. */
+    /** A kart that slides over the edge this soon after a hard push can trip over it. */
     const val SHOVE_MEMORY = 1.3f
     const val SAFE_SECONDS = 1.5f
     const val KNOCKOUT_METER = 0.4f
@@ -410,6 +426,7 @@ internal object KartPhysics {
         kart.calm = maxOf(0f, kart.calm - dt)
         kart.wallWait = maxOf(0f, kart.wallWait - dt)
         kart.shoved = maxOf(0f, kart.shoved - dt)
+        kart.strain -= kart.strain * minOf(1f, 3f * dt)
         kart.safe = maxOf(0f, kart.safe - dt)
 
         follow(kart, track)
@@ -436,6 +453,9 @@ internal object KartPhysics {
         setSpeed(kart, 0f)
         val along = track.distanceAt(kart.x, kart.z, i)
         kart.travelled = if (distance < 0f) along - track.length else along
+        kart.loose = false
+        kart.strain = 0f
+        kart.tipped = false
         kart.passed = -1
         kart.furthest = kart.travelled
         kart.lostFor = 0f
@@ -474,13 +494,16 @@ internal object KartPhysics {
         // Wheels that are pressed down harder hold on better, and grass gives way.
         val onGrass = (kart.grassLeft + kart.grassRight) / 2
         val most = KartRules.TYRE_GRIP * KartRules.GRAVITY * kart.press * (1f - 0.3f * onGrass) * dt
-        sideways -= (sideways * minOf(1f, grip * minOf(1f, kart.press) * dt)).coerceIn(-most, most)
+        if (kart.loose && !kart.swirling) {
+            sideways = approach(sideways, 0f, minOf(most, KartRules.LOOSE_GRIP * KartRules.GRAVITY * kart.press * dt))
+            if (abs(sideways) < 1f) kart.loose = false
+        } else sideways -= (sideways * minOf(1f, grip * minOf(1f, kart.press) * dt)).coerceIn(-most, most)
         if (kart.swirling) {
             ahead = approach(ahead, 0f, 9f * dt)
         } else {
             // A turn changes the direction of the speed, it does not eat it.
             val after = sqrt(ahead * ahead + sideways * sideways)
-            if (ahead > 0f && after > 0.01f) {
+            if (ahead > 0f && after > 0.01f && !kart.loose) {
                 ahead *= before / after
                 sideways *= before / after
             }
@@ -514,7 +537,7 @@ internal object KartPhysics {
             // Wheels on grass hold that side of the kart back.
             wanted += (kart.grassLeft - kart.grassRight) * GRASS_PULL * (kart.speed / KartRules.TOP_SPEED).coerceIn(0f, 1f)
             // Without front wheels on the ground, nobody can steer.
-            kart.spin += (wanted - kart.spin) * minOf(1f, 20f * kart.frontPress.coerceIn(0.08f, 1f) * dt)
+            kart.spin += (wanted - kart.spin) * minOf(1f, (if (kart.loose) 8f else 20f) * kart.frontPress.coerceIn(0.08f, 1f) * dt)
         }
         kart.yaw = wrapAngle(kart.yaw + kart.spin * dt)
     }
@@ -554,9 +577,9 @@ internal object KartPhysics {
         kart.onGrass = abs(track.offsetAt(kart.x, kart.z, kart.sample)) > track.halfWidth + Track.KERB_WIDTH
     }
 
-    /** True when a shoved kart has crossed the edge of the road. */
+    /** True when a pushed kart slides sideways over the edge of the road. */
     fun isOverTheEdge(kart: Kart, track: Track): Boolean =
-        kart.shoved > 0f && !kart.isOut && track.isOpen(kart.sample) && !kart.astray && kart.floor == 0f && abs(track.offsetAt(kart.x, kart.z, kart.sample)) > track.halfWidth + 0.4f
+        kart.shoved > 0f && kart.height < 0.3f && !kart.isOut && track.isOpen(kart.sample) && !kart.astray && kart.floor == 0f && abs(track.offsetAt(kart.x, kart.z, kart.sample)) > track.halfWidth + 0.4f
 
     private fun updateDrift(kart: Kart, steer: Float, dt: Float, events: RaceEvents) {
         if (kart.drift == 0) {
@@ -595,19 +618,6 @@ internal object KartPhysics {
             kart.boostMeter -= KartRules.METER_USE * dt
             if (kart.boostMeter <= 0f || !input.boost) kart.boosting = false
             kart.boostMeter = maxOf(0f, kart.boostMeter)
-        }
-    }
-
-    fun hop(kart: Kart, dt: Float) {
-        if (kart.height <= 0f && kart.riseSpeed <= 0f) {
-            kart.riseSpeed = 0f
-            return
-        }
-        kart.riseSpeed -= KartRules.GRAVITY * dt
-        kart.height += kart.riseSpeed * dt
-        if (kart.height <= 0f) {
-            kart.height = 0f
-            kart.riseSpeed = 0f
         }
     }
 

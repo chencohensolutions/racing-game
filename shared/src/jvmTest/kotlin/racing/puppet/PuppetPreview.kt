@@ -1,12 +1,13 @@
 package racing.puppet
 
 import racing.core.EventType
-import racing.core.Kart
+import racing.core.KartPose
 import racing.core.OffRoadRescue
-import racing.core.OutStage
 import racing.core.Race
 import racing.core.RaceSession
+import racing.core.Track
 import racing.core.Tracks
+import racing.core.Tumble
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -38,6 +39,9 @@ class PuppetPreview {
         val buffer = ByteBuffer.allocate(8 + frames * count * (bones + 1) * 64).order(ByteOrder.LITTLE_ENDIAN)
         buffer.putFloat(count.toFloat()).putFloat(bones.toFloat())
         val root = Local()
+        val track = session.race.track
+        val onRoad = FloatArray(16)
+        writeRoad(track, File("$out.road"))
         val flip = Local()
         for (frame in 0 until frames) {
             val time = frame.toFloat() / rate
@@ -45,11 +49,19 @@ class PuppetPreview {
             when (scene) {
                 // Weaves hard, then a long boost, then a honk.
                 "drive" -> session.setPlayerInput(0, steer = if (racing < 0.8f) 0f else sin(racing * 1.7f).coerceIn(-0.9f, 0.9f), boost = racing > 3.2f && racing < 4.6f, honk = abs(racing - 5.2f) < 0.02f)
+                // For showing off: a gentle weave that stays on the road, with a boost.
+                "show" -> session.setPlayerInput(0, steer = if (racing < 0.8f) 0f else 0.45f * sin(racing * 1.6f), boost = racing > 2.2f && racing < 3.6f, honk = abs(racing - 4.6f) < 0.02f)
                 "drift" -> session.setPlayerInput(0, steer = if (racing < 2f) 0f else if (racing < 4.5f) 1f else -1f, boost = false)
                 // Shoved off the road after two seconds, and the whole way back.
                 "out" -> {
                     session.setPlayerInput(0, steer = 0f, boost = false)
-                    if (abs(racing - 2f) < 0.5f / rate) OffRoadRescue.start(session.race.karts[0], session.race.track)
+                    if (abs(racing - 2f) < 0.5f / rate) {
+                        val kart = session.race.karts[0]
+                        kart.vx += cos(kart.yaw) * 9f
+                        kart.vz -= sin(kart.yaw) * 9f
+                        kart.shovedBy = 1
+                        if (Tumble.trip(kart)) OffRoadRescue.start(kart)
+                    }
                 }
                 else -> session.setPlayerInput(0, steer = 0f, boost = false)
             }
@@ -60,23 +72,37 @@ class PuppetPreview {
             for (k in 0 until count) {
                 val kart = session.race.karts[k]
                 val pose = session.poses[k]
-                val roll = rollOf(kart)
-                val upsideDown = (1f - cos(roll)) / 2f
-                flip.clear().move(0f, upsideDown * 2f + abs(sin(roll)) * 0.6f, 0f).turnZ(roll)
+                // As the view does it: a kart that tumbles turns around the middle of its weight.
+                val roll = if (kart.isOut) pose.roll else 0f
+                val up = if (kart.isOut) pose.middle - pose.y - KartPose.WEIGHT_UP * cos(roll) else 0f
+                flip.clear().move(KartPose.WEIGHT_UP * sin(roll), up, 0f).turnZ(roll)
                 puppets[k].update(session.race, kart, pose, if (kart.isOut) flip.m else null, 1f / rate)
-                root.clear().move(pose.x, pose.y, pose.z).turnY(pose.yaw - kart.drift * 0.3f).turnX(pose.pitch).turnZ(pose.roll)
-                for (value in root.m) buffer.putFloat(value)
+                // The race runs on a flat plan; the track knows where that is on its hills, jumps and loops.
+                track.toWorld(pose.x, pose.y, pose.z, pose.sample, onRoad)
+                root.clear().turnY(pose.yaw - kart.drift * 0.3f).turnX(pose.pitch).turnZ(if (kart.isOut) 0f else pose.roll)
+                for (column in 0..3) for (row in 0..3) {
+                    var sum = 0f
+                    for (i in 0..3) sum += onRoad[i * 4 + row] * root.m[column * 4 + i]
+                    buffer.putFloat(sum)
+                }
                 for (value in puppets[k].matrices) buffer.putFloat(value)
             }
         }
         File(out).writeBytes(buffer.array())
     }
 
-    /** As the view does it today. */
-    private fun rollOf(kart: Kart): Float = when (kart.outStage) {
-        OutStage.FLYING -> minOf(1f, kart.outProgress * 1.05f) * 3f * PI * -kart.outSide
-        OutStage.CLIMBING -> PI
-        OutStage.FLIPPING -> PI * (1f + smooth((kart.outProgress - 0.25f) / 0.6f))
-        else -> 0f
+    /** The road for the picture: for every sample four points across it, from the grass on the left to the grass on the right. */
+    private fun writeRoad(track: Track, file: File) {
+        val across = floatArrayOf(track.halfWidth + 14f, track.halfWidth, -track.halfWidth, -track.halfWidth - 14f)
+        val buffer = ByteBuffer.allocate(4 + track.count * across.size * 12).order(ByteOrder.LITTLE_ENDIAN)
+        buffer.putFloat(track.count.toFloat())
+        val place = FloatArray(16)
+        for (i in 0 until track.count) for (offset in across) {
+            // On the plan, left of the way ahead (dirX, dirZ) is (dirZ, -dirX).
+            track.toWorld(track.x[i] + track.dirZ[i] * offset, 0f, track.z[i] - track.dirX[i] * offset, i, place)
+            buffer.putFloat(place[12]).putFloat(place[13]).putFloat(place[14])
+        }
+        file.writeBytes(buffer.array())
     }
+
 }

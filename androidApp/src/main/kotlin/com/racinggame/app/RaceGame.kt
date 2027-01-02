@@ -97,7 +97,6 @@ class RaceGame(context: Context) {
     /** Hears every race event once, just before it is forgotten. */
     var onEvent: ((EventType, Int) -> Unit)? = null
 
-    private val rumble = Rumble(context)
     private var bannerTime = 0f
     private var finishedFor = 0f
     private var frames = 0
@@ -260,7 +259,6 @@ class RaceGame(context: Context) {
             arrow = wrapAngle(atan2(layout.track.x[at] - kart.x, layout.track.z[at] - kart.z) - kart.yaw)
             if (frames % 2 == 0) mapTick++
         }
-        if (race.phase == Phase.RACING && !playerKart.finished) rumble.update(playerKart, seconds)
         wetness = playerKart.wetness
         item = playerKart.item
         itemUses = playerKart.itemUses

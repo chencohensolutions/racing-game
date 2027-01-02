@@ -2,6 +2,7 @@ package racing.core
 
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -224,6 +225,25 @@ class CityTest {
         assertTrue(highest > 0.5f, "Flew $highest")
         assertTrue(lowest > -0.25f, "Sank to $lowest")
         assertEquals(0f, kart.height, "Still in the air")
+    }
+
+    @Test
+    fun nobodyGetsStuckAtTheSideOfARamp() {
+        val track = routes.first().layout.track
+        val top = track.shape.y.indices.maxBy { track.shape.y[it] }
+        for (side in listOf(-1f, 1f)) for (turned in listOf(0.9f, 1.57f, 2.2f)) {
+            val race = alone()
+            val kart = race.karts[0]
+            KartPhysics.place(kart, track, top * track.step - 2f, side * (Track.RAMP_HALF + 1.5f))
+            kart.yaw = wrapAngle(kart.yaw - side * turned)
+            val x = kart.x
+            val z = kart.z
+            var nose = 0f
+            repeat(60 * 4) { race.step(); if (it < 60) nose = maxOf(nose, kart.nose) }
+            val away = hypot(kart.x - x, kart.z - z)
+            assertTrue(away > 12f, "Only $away m away from side $side, turned by $turned")
+            assertTrue(nose < 0.3f, "Nose at $nose, turned by $turned")
+        }
     }
 
     @Test

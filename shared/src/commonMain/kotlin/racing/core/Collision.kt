@@ -20,19 +20,16 @@ internal object Collision {
 
     /** How hard a kart is to spin, for a mass of 1. */
     private const val INERTIA = (4 * HALF_WIDTH * HALF_WIDTH + 4 * HALF_LENGTH * HALF_LENGTH) / 12f
-    private const val SHOVE_BONUS = 3.5f
     private const val CALM_SECONDS = 2.5f
-    private const val BOUNCE = 0.45f
-    private const val FRICTION = 0.25f
 
-    /** The kart that drives into the other one keeps its line; the other one takes the hit. */
-    private const val ATTACKER_PUSH = 0.5f
-    private const val ATTACKER_SPIN = 0.3f
-    private const val VICTIM_PUSH = 1.2f
-    private const val VICTIM_SPIN = 1.25f
+    /** The rubber bumpers give back a good part of the speed. */
+    private const val BOUNCE = 0.5f
+    private const val FRICTION = 0.25f
     private const val MAX_SPIN = 13f
     private const val SWIRL_SPIN = 2.8f
-    private const val HARD_SHOVE = 4f
+
+    /** Sideways pushes of this many metres a second, all at once or quickly after each other, break the tyres loose, see [KartRules.LOOSE_GRIP]. */
+    private const val BREAKS_LOOSE = 2.5f
 
     /** Finds the contact, or returns false when the karts do not touch. */
     fun find(a: Kart, b: Kart, contact: Contact): Boolean {
@@ -108,20 +105,9 @@ internal object Collision {
 
         val armA = az * nx - ax * nz
         val armB = bz * nx - bx * nz
-        // Only what differs between the two counts, not the speed they share along the road.
-        val roadX = sin(a.roadYaw)
-        val roadZ = cos(a.roadYaw)
-        val shared = minOf(a.vx * roadX + a.vz * roadZ, b.vx * roadX + b.vz * roadZ)
-        val aIn = (a.vx - roadX * shared) * nx + (a.vz - roadZ * shared) * nz
-        val bIn = -(b.vx - roadX * shared) * nx - (b.vz - roadZ * shared) * nz
-        val attackerIsA = aIn >= bIn
-        val attacker = if (attackerIsA) a else b
-        var hit = (1 + BOUNCE) * closing / (2 + (armA * armA + armB * armB) / INERTIA) + 1.2f
-        // Steering into a rival is a shove on purpose, even when the karts are already side by side.
-        val towards = if (attackerIsA) 1f else -1f
-        val leftward = (nx * cos(attacker.yaw) - nz * sin(attacker.yaw)) * towards
-        hit += maxOf(0f, -attacker.steer * leftward) * SHOVE_BONUS
-        if (attacker.boosting || attacker.burst > 0f) hit = hit * 1.3f + 1.5f
+        // Both karts weigh the same, so both get the same push. Who was faster, and who has the edge of the road
+        // behind them, decides who loses.
+        val hit = (1 + BOUNCE) * closing / (2 + (armA * armA + armB * armB) / INERTIA)
 
         // Rubbing along each other also turns them a little.
         val tx = -nz
@@ -129,19 +115,27 @@ internal object Collision {
         val rub = (-(relX * tx + relZ * tz) * 0.2f).coerceIn(-hit * FRICTION, hit * FRICTION)
         val fx = nx * hit + tx * rub
         val fz = nz * hit + tz * rub
-        push(a, -fx, -fz, ax, az, attackerIsA)
-        push(b, fx, fz, bx, bz, !attackerIsA)
-        if (!attackerIsA) markShoved(a, b, hit) else markShoved(b, a, hit)
+        push(a, -fx, -fz, ax, az, b.id)
+        push(b, fx, fz, bx, bz, a.id)
         return closing
     }
 
-    private fun push(kart: Kart, fx: Float, fz: Float, rx: Float, rz: Float, attacker: Boolean) {
-        val share = if (attacker) ATTACKER_PUSH else VICTIM_PUSH
-        kart.vx += fx * share
-        kart.vz += fz * share
-        val turn = (rz * fx - rx * fz) / INERTIA * if (attacker) ATTACKER_SPIN else VICTIM_SPIN
+    private fun push(kart: Kart, fx: Float, fz: Float, rx: Float, rz: Float, from: Int) {
+        kart.vx += fx
+        kart.vz += fz
+        val turn = (rz * fx - rx * fz) / INERTIA
         kart.spin = (kart.spin + turn).coerceIn(-MAX_SPIN, MAX_SPIN)
+        jolt(kart, fx, fz, from)
         if (abs(turn) > SWIRL_SPIN) startSwirl(kart)
+    }
+
+    /** Tyres hold until a hard or a long push from the side. Then they slide, and whoever gave the push gets the credit. */
+    fun jolt(kart: Kart, fx: Float, fz: Float, from: Int) {
+        kart.strain += fx * cos(kart.yaw) - fz * sin(kart.yaw)
+        if (abs(kart.strain) < BREAKS_LOOSE) return
+        kart.loose = true
+        kart.shoved = KartRules.SHOVE_MEMORY
+        kart.shovedBy = from
     }
 
     fun startSwirl(kart: Kart) {
@@ -154,12 +148,5 @@ internal object Collision {
         kart.boosting = false
         kart.stats.swirls++
         kart.show(Face.DIZZY, kart.swirl + 0.4f)
-    }
-
-    private fun markShoved(victim: Kart, attacker: Kart, hit: Float) {
-        if (hit * VICTIM_PUSH < HARD_SHOVE) return
-        victim.slippery = 0.5f
-        victim.shoved = KartRules.SHOVE_MEMORY
-        victim.shovedBy = attacker.id
     }
 }

@@ -8,6 +8,7 @@ PuppetPreview in the shared tests, which writes such a file from a real race.
 import argparse
 import json
 import math
+import os
 import struct
 import sys
 
@@ -115,8 +116,24 @@ scene = bpy.context.scene
 look = material()
 karts = [Kart(f"{args.models}/kart_{n}.glb", look) for n in args.karts]
 
-bpy.ops.mesh.primitive_plane_add(size=400)
-bpy.context.object.data.materials.append(flat((.16, .15, .22)))
+road_file = f"{args.frames}.road" if args.frames else ""
+road_middle = None
+if road_file and os.path.exists(road_file):
+    # The real road of the race: four points across for every sample, grass - road - road - grass.
+    raw = np.fromfile(road_file, np.float32)
+    rows = int(raw[0])
+    points = to_blender(raw[1:].reshape(rows * 4, 3))
+    road_middle = (points[1::4] + points[2::4]) / 2
+    for first, colour in ((0, (.13, .42, .1)), (1, (.16, .15, .22)), (2, (.13, .42, .1))):
+        faces = [(r * 4 + first, r * 4 + first + 1, ((r + 1) % rows) * 4 + first + 1, ((r + 1) % rows) * 4 + first) for r in range(rows)]
+        mesh = bpy.data.meshes.new("road")
+        mesh.from_pydata([tuple(p) for p in points], [], faces)
+        ground = bpy.data.objects.new("road", mesh)
+        ground.data.materials.append(flat(colour))
+        scene.collection.objects.link(ground)
+else:
+    bpy.ops.mesh.primitive_plane_add(size=400)
+    bpy.context.object.data.materials.append(flat((.16, .15, .22)))
 world = bpy.data.worlds.new("sky")
 world.use_nodes = True
 background = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
@@ -166,6 +183,14 @@ def render(path):
     bpy.ops.render.render(write_still=True)
 
 
+def road_under(place):
+    """Height of the road below a kart, so that the camera stays down when the kart jumps."""
+    if road_middle is None:
+        return 0.
+    near = np.argmin(((road_middle - place) ** 2).sum(1))
+    return float(road_middle[near, 2])
+
+
 if not args.frames:
     for n, kart in enumerate(karts):
         kart.object.location = ((n - (len(karts) - 1) / 2) * 3.2, 0, 0)
@@ -186,5 +211,5 @@ else:
         root = frames[f, 0, 0].reshape(4, 4).T
         place = to_blender(root[None, :3, 3])[0]
         ahead = to_blender(root[None, :3, 2])[0]
-        look_from(eye, target, (place[0], place[1], 0), math.atan2(ahead[1], ahead[0]) + math.pi / 2)
+        look_from(eye, target, (place[0], place[1], road_under(place)), math.atan2(ahead[1], ahead[0]) + math.pi / 2)
         render(f"{args.out}/{f:04d}.png")
