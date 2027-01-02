@@ -6,6 +6,7 @@ import racing.core.GameRandom
 import racing.core.Kart
 import racing.core.KartPose
 import racing.core.OutStage
+import racing.puppet.KartPuppet
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -23,13 +24,14 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
     private val matrix = Transform()
     private val waiting = FloatArray(8)
     private var next = 0
+    private var wheel = 0
 
     init {
         for (puff in puffs) hide(puff)
     }
 
-    fun update(karts: List<Kart>, poses: List<KartPose>, seconds: Float) {
-        for (i in karts.indices) trail(karts[i], poses[i], seconds)
+    fun update(karts: List<Kart>, poses: List<KartPose>, views: List<KartView>, seconds: Float) {
+        for (i in karts.indices) if (i < views.size) trail(karts[i], poses[i], views[i].puppet, seconds)
         fade(seconds)
     }
 
@@ -69,32 +71,46 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
         }
     }
 
-    private fun trail(kart: Kart, pose: KartPose, seconds: Float) {
-        val each = when {
-            kart.outStage == OutStage.DRAGGING -> 0.16f
-            kart.isOut -> return
-            kart.swirling || kart.sliding -> 0.05f
-            kart.boosting -> 0.05f
-            kart.drift != 0 -> 0.07f
-            kart.onGrass -> 0.1f
-            else -> return
+    /** Dust and smoke come from the very wheels that throw them up, and from the exhaust pipes. */
+    private fun trail(kart: Kart, pose: KartPose, puppet: KartPuppet, seconds: Float) {
+        // A hard landing raises dust at all four wheels.
+        if (puppet.thump > 1.3f) for (w in puppet.dust.indices) add(pose, puppet.wheelLeft[w], puppet.wheelAhead[w], 0.3f, 4f, height = 0.2f)
+        if (kart.outStage == OutStage.DRAGGING) {
+            if (wait(kart, 0.16f, seconds)) add(pose, if (random.next() < 0.5f) -0.9f else 0.9f, -1.7f, 0.26f, 1f)
+            return
         }
+        if (kart.isOut) return
+        var most = 0f
+        for (value in puppet.dust) most = maxOf(most, value)
+        if (most <= 0f || !wait(kart, 0.11f - 0.06f * most, seconds)) return
+        if (kart.boosting && random.next() < 0.5f) {
+            add(pose, if (random.next() < 0.5f) -0.27f else 0.27f, -1.75f, 0.24f, 1f, height = 1.25f)
+            return
+        }
+        // One of the wheels that make dust, in turn.
+        for (tries in puppet.dust.indices) {
+            wheel = (wheel + 1) % puppet.dust.size
+            if (puppet.dust[wheel] > 0f) break
+        }
+        add(pose, puppet.wheelLeft[wheel], puppet.wheelAhead[wheel] - 0.45f, 0.26f, 1f, height = 0.3f)
+    }
+
+    private fun wait(kart: Kart, each: Float, seconds: Float): Boolean {
         waiting[kart.id] += seconds
-        if (waiting[kart.id] < each) return
+        if (waiting[kart.id] < each) return false
         waiting[kart.id] = 0f
-        val side = if (kart.boosting) 0f else if (random.next() < 0.5f) -0.9f else 0.9f
-        add(pose, side, -1.7f, 0.26f, 1f)
+        return true
     }
 
     /** [side] and [ahead] are metres from the middle of the kart. */
-    private fun add(pose: KartPose, side: Float, ahead: Float, size: Float, spread: Float, up: Float = 0f) {
+    private fun add(pose: KartPose, side: Float, ahead: Float, size: Float, spread: Float, up: Float = 0f, height: Float = 0.35f) {
         val puff = puffs[next]
         next = (next + 1) % puffs.size
         val s = sin(pose.yaw)
         val c = cos(pose.yaw)
         puff.sample = pose.sample
         puff.x = pose.x + c * side + s * ahead
-        puff.y = pose.y + 0.35f
+        puff.y = pose.y + height
         puff.z = pose.z - s * side + c * ahead
         puff.speedX = (random.next() - 0.5f) * spread
         puff.speedY = 0.8f + random.next() * (1.2f + up)

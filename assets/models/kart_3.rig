@@ -1,0 +1,87 @@
+# The bones of a kart, in the order of the model file. Made by tools/models/build_karts.py.
+# bone: name, the bone it sits on, and the place it turns around: to the left, up and ahead of the kart's origin.
+kind cow
+bone chassis - 0.0000 0.6200 -0.0000
+bone nose chassis 0.0000 0.6200 1.0000
+bone tail chassis 0.0000 0.6400 -1.2000
+bone eye_l nose 0.3100 1.0800 1.2700
+bone eye_r nose -0.3100 1.0600 1.2700
+bone lid_l nose 0.3100 1.0800 1.2700
+bone lid_r nose -0.3100 1.0600 1.2700
+bone under_l nose 0.3100 1.0800 1.2700
+bone under_r nose -0.3100 1.0600 1.2700
+bone mouth nose 0.0000 0.5200 1.6000
+bone teeth nose 0.0000 0.6400 1.7000
+bone tongue_a mouth 0.1000 0.4900 1.6600
+bone tongue_b tongue_a 0.1100 0.4300 1.7900
+bone exhaust_l tail 0.2000 0.8400 -1.3400
+bone exhaust_r tail -0.2000 0.8400 -1.3400
+bone steering chassis 0.0000 1.3000 0.4500
+bone aerial_a chassis 0.4000 0.8400 -1.3000
+bone aerial_b aerial_a 0.4000 1.1800 -1.3200
+bone aerial_c aerial_b 0.4000 1.5200 -1.3400
+bone susp_fl - 1.0200 0.4000 0.8500
+bone shock_top_fl chassis 0.5800 1.0000 0.8500
+bone shock_bot_fl susp_fl 0.7200 0.2700 0.8500
+bone hub_fl susp_fl 0.8600 0.4000 0.8500
+bone rim_fl hub_fl 1.0200 0.4000 0.8500
+bone tyre_fl hub_fl 1.0200 0.4000 0.8500
+bone susp_fr - -1.0200 0.4000 0.8500
+bone shock_top_fr chassis -0.5800 1.0000 0.8500
+bone shock_bot_fr susp_fr -0.7200 0.2700 0.8500
+bone hub_fr susp_fr -0.8600 0.4000 0.8500
+bone rim_fr hub_fr -1.0200 0.4000 0.8500
+bone tyre_fr hub_fr -1.0200 0.4000 0.8500
+bone susp_bl - 1.0200 0.5000 -0.8800
+bone shock_top_bl chassis 0.5800 1.0700 -1.0400
+bone shock_bot_bl susp_bl 0.7100 0.3200 -1.0400
+bone hub_bl susp_bl 1.0200 0.5000 -0.8800
+bone rim_bl hub_bl 1.0200 0.5000 -0.8800
+bone tyre_bl hub_bl 1.0200 0.5000 -0.8800
+bone susp_br - -1.0200 0.5000 -0.8800
+bone shock_top_br chassis -0.5800 1.0700 -1.0400
+bone shock_bot_br susp_br -0.7100 0.3200 -1.0400
+bone hub_br susp_br -1.0200 0.5000 -0.8800
+bone rim_br hub_br -1.0200 0.5000 -0.8800
+bone tyre_br hub_br -1.0200 0.5000 -0.8800
+bone d_body chassis 0.0000 0.9500 -0.2000
+bone d_head d_body 0.0000 1.6600 -0.1400
+bone d_eye_l d_head 0.2000 2.2200 0.3600
+bone d_eye_r d_head -0.2000 2.2400 0.3600
+bone d_lid_l d_head 0.2000 2.2200 0.3600
+bone d_lid_r d_head -0.2000 2.2400 0.3600
+bone d_jaw d_head 0.0000 1.7800 0.1000
+bone d_ear_l d_head 0.4400 2.2000 -0.0800
+bone d_ear_r d_head -0.4400 2.2000 -0.0800
+bone d_top_a d_head 0.0000 1.6600 -0.1400
+bone d_top_b d_top_a 0.0000 1.6600 -0.1400
+bone d_throat d_head 0.0000 1.6200 0.3000
+bone d_tail_a d_body 0.0000 1.3000 -0.7800
+bone d_tail_b d_tail_a 0.0000 1.5000 -1.0600
+bone d_arm_l d_body 0.4600 1.5000 -0.0000
+bone d_fore_l d_arm_l 0.5600 1.2500 0.2700
+bone d_arm_r d_body -0.4600 1.5000 -0.0000
+bone d_fore_r d_arm_r -0.5600 1.2500 0.2700
+bone d_foot_l d_body 0.2500 0.7300 -0.0200
+bone d_foot_r d_body -0.2500 0.7300 -0.0200
+bone d_scarf_a d_body 0.0000 1.7200 -0.5600
+bone d_scarf_b d_scarf_a 0.0000 1.7200 -0.8600
+bone d_scarf_c d_scarf_b 0.0000 1.7200 -1.1600
+point exhaust_l 0.2700 1.2000 -1.6200
+point exhaust_r -0.2700 1.2000 -1.6200
+point steering_axis 0.0000 0.6606 -0.7507
+point grip_l 0.2400 1.3000 0.4500
+point grip_r -0.2400 1.3000 0.4500
+point aerial_top 0.4000 1.8600 -1.3600
+point wheel_fl 1.0200 0.4000 0.8500
+point wheel_fr -1.0200 0.4000 0.8500
+point wheel_bl 1.0200 0.5000 -0.8800
+point wheel_br -1.0200 0.5000 -0.8800
+point hand_l 0.2400 1.3300 0.4300
+point hand_r -0.2400 1.3300 0.4300
+number shock_share_fl 0.7850
+number shock_share_fr 0.7850
+number shock_share_bl 0.6669
+number shock_share_br 0.6669
+number front_radius 0.4000
+number back_radius 0.5000

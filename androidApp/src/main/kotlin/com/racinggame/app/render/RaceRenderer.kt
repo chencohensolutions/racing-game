@@ -105,7 +105,10 @@ class RaceRenderer(
         layout.city?.let { shape -> signs?.pages(shape.boards)?.forEach { page -> toLoad += { signs.add(page) } } }
         if (layout.track.town != null) toLoad += { pointer = models.loadMany("ice_cream", 1, shadows = false, inMirror = false).first().root }
         val kartCount = game.race.karts.size
-        for (i in 0 until kartCount) toLoad += { karts += KartView(engine.transformManager, ground, models.load("kart_$i"), i) }
+        for (i in 0 until kartCount) toLoad += {
+            val rig = files.open("models/kart_$i.rig").bufferedReader().use { it.readText() }
+            karts += KartView(engine, ground, models.loadKart("kart_$i"), rig, i)
+        }
         toLoad += { puffs = Puffs(ground, models.loadMany("puff", PUFFS, shadows = false)) }
         toLoad += { water = Puffs(ground, models.loadMany("drop", DROPS, shadows = false)) }
         toLoad += { weapons = WeaponsView(ground, models, game.race.weapons, kartCount) }
@@ -178,8 +181,8 @@ class RaceRenderer(
             shownSession = session
             chase.restart()
         }
-        for (i in karts.indices) if (i < session.race.karts.size) karts[i].update(session.race.karts[i], session.poses[i], seconds) else karts[i].hide()
-        puffs.update(session.race.karts, session.poses, seconds)
+        for (i in karts.indices) if (i < session.race.karts.size) karts[i].update(session.race, session.race.karts[i], session.poses[i], seconds) else karts[i].hide()
+        puffs.update(session.race.karts, session.poses, karts, seconds)
         water.fade(seconds)
         for (kart in session.race.karts) if (kart.wetness > 0f && ++dripping % 5 == 0) water.spray(session.poses[kart.id], 1)
         weapons.update(session.race.weapons, session.race.karts, session.poses, seconds)
@@ -199,6 +202,7 @@ class RaceRenderer(
 
     private fun onEvent(type: EventType, kart: Int) {
         if (kart < 0) return
+        karts.getOrNull(kart)?.on(type)
         puffs.burst(type, game.session.poses[kart])
         if (type == EventType.SPLASH) water.spray(game.session.poses[kart], 16)
         if (kart != game.player) return
