@@ -51,9 +51,10 @@ open class RaceSession(val race: Race) {
     }
 
     /** Controls of the player's own kart. Taps are kept until the next step, so a quick one always counts. */
-    fun setPlayerInput(kart: Int, steer: Float, boost: Boolean, honk: Boolean = false, punch: Boolean = false, useItem: Boolean = false, useSlot: Int = -1) {
+    fun setPlayerInput(kart: Int, steer: Float, boost: Boolean, honk: Boolean = false, punch: Boolean = false, useItem: Boolean = false, useSlot: Int = -1, brake: Boolean = false) {
         controlled = kart
         controls.set(steer, boost, controls.honk || honk)
+        controls.brake = brake
         controls.punch = controls.punch || punch
         if (useSlot >= 0) controls.useSlot = useSlot else if (useItem) controls.useSlot = 0
     }

@@ -56,6 +56,7 @@ class RaceGame(context: Context) {
     // Controls, set by touch.
     var steer = 0f
     var boost = false
+    var brake = false
     private var honk = false
     private var punch = false
     private var useSlot = -1
@@ -111,9 +112,16 @@ class RaceGame(context: Context) {
         punch = true
     }
 
-    /** Uses one of the gathered gifts, counted from 0. */
-    fun useGift(slot: Int) {
-        useSlot = slot
+    /** Which of the [gifts] is on the gift button now. The badge on the button goes on to the next one. */
+    var chosenGift by mutableIntStateOf(0); private set
+
+    /** Uses the gift that is on the button. */
+    fun useGift() {
+        if (chosenGift < gifts.size) useSlot = chosenGift
+    }
+
+    fun nextGift() {
+        if (gifts.size > 1) chosenGift = (chosenGift + 1) % gifts.size
     }
 
     /** Back to the lap after a wrong turn. */
@@ -126,6 +134,7 @@ class RaceGame(context: Context) {
     fun pause() {
         if (results == null) paused = true
         boost = false
+        brake = false
         steer = 0f
     }
 
@@ -190,7 +199,7 @@ class RaceGame(context: Context) {
         if (screen == Screen.RACE) {
             if (paused && !isOnline) return 0f
             if (steer != 0f) showSteeringHint = false
-            session.setPlayerInput(player, steer, boost, honk, punch, useSlot = useSlot)
+            session.setPlayerInput(player, steer, boost, honk, punch, useSlot = useSlot, brake = brake)
         }
         honk = false
         punch = false
@@ -227,6 +236,7 @@ class RaceGame(context: Context) {
                     showBanner(if (race.lapOf(playerKart) == race.laps) "Last lap!" else "Lap ${race.lapOf(playerKart)}", 1.5f)
                 }
                 EventType.CHECKPOINT -> if (kart == player && banner.isEmpty()) showBanner("Checkpoint!", 0.7f)
+                EventType.SIGN_BROKEN -> if (kart == player && banner.isEmpty()) showBanner("Smash!", 0.6f)
                 EventType.HONK -> if (kart == player && banner.isEmpty()) showBanner("HONK!", 0.6f)
                 EventType.KNOCKOUT -> if (kart == player) showBanner("Bye, ${Racers.all[events.kart(i + 1)].name}!", 1.4f)
                 EventType.BIG_AIR -> if (kart == player) showBanner("Big air!", 0.9f)
@@ -281,6 +291,8 @@ class RaceGame(context: Context) {
         // A dog's tongue is as wet as a toilet.
         wetness = maxOf(playerKart.wetness, if (playerKart.licked > 0f) 0.8f else 0f)
         if (gifts.size != playerKart.giftCount || gifts.indices.any { gifts[it] != playerKart.gift(it) }) gifts = List(playerKart.giftCount) { playerKart.gift(it) }
+        // With the chosen gift used up, the oldest one is next.
+        if (chosenGift >= gifts.size) chosenGift = 0
         punchReady = playerKart.punchWait <= 0f
         fighting = playerKart.fighting
         if (fighting) {

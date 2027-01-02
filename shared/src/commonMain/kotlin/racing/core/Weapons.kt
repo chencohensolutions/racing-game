@@ -60,8 +60,8 @@ enum class Item {
 }
 
 /**
- * A clear bubble with one gift in it, which everybody can see from far away. Most stand beside the road, so a gift
- * costs some speed, and a few hang in the air behind a ramp. After somebody takes it, another gift appears there.
+ * A clear bubble with one gift in it, which everybody can see from far away. Most float over the road, in one lane
+ * or another, and a few hang in the air behind a ramp. After somebody takes it, another gift appears there.
  */
 class GiftBox internal constructor(
     val x: Float,
@@ -173,22 +173,27 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             val i = track.indexAt(distance)
             // Ramps get their own, in the air.
             if (track.isLoop(i) || track.jumps.any { distance > it.at - 10f && distance < it.at + it.length + 30f }) continue
-            // Left and right in turns, but in a bend on the inside: the grass on the outside only throws a kart at the fence.
+            val stray = row % STRAY_EVERY == 2
+            if (!stray) {
+                // A bubble floats over the road, where nothing hides it: left, right or in the middle.
+                add(distance, LANES[row % LANES.size] * track.halfWidth, 0f)
+                continue
+            }
+            // A stray dog waits beside the road, in a bend on the inside: the grass on the outside only throws a kart at the fence.
             var bend = 0f
             for (k in -8..8) bend += track.curvature(track.wrap(i + k)) / 17f
             val side = if (abs(bend) > BEND) (if (bend > 0f) 1f else -1f) else if (row % 2 == 0) 1f else -1f
-            val stray = row % STRAY_EVERY == 2
             val town = track.town
             if (town == null) {
                 // On the grass, or on the edge of the road where rails leave no grass.
                 val offset = if (track.isOpen(i)) track.halfWidth + BOX_BESIDE else minOf(track.halfWidth * 0.8f, track.limit(i) - 1.5f)
-                add(distance, side * offset, 0f, stray)
+                add(distance, side * offset, 0f, true)
             } else {
                 // On the pavement, or in the gutter where a house stands too close.
                 val offset = floatArrayOf(track.halfWidth + 1.6f, track.halfWidth * 0.75f).firstOrNull {
                     !town.hitsWall(track.x[i] + track.dirZ[i] * side * it, track.z[i] - track.dirX[i] * side * it, 1.8f)
                 }
-                if (offset != null) add(distance, side * offset, 0f, stray)
+                if (offset != null) add(distance, side * offset, 0f, true)
             }
         }
         for (jump in track.jumps) {
@@ -588,7 +593,10 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         /** A road that turns more than this (1 / its radius in metres) counts as a bend. */
         private const val BEND = 0.006f
 
-        /** So far beside the road the bubbles stand, on the grass behind the kerb. */
+        /** Where across the road the bubbles float, one after the other, as a part of half the road's width. */
+        private val LANES = floatArrayOf(-0.55f, 0.55f, 0f)
+
+        /** So far beside the road the stray dogs wait, on the grass behind the kerb. */
         private const val BOX_BESIDE = 3.2f
         internal const val BOX_REACH = 2.4f
         private const val GROUND_REACH = 1.2f

@@ -25,6 +25,7 @@ internal class Fights(private val race: Race, seed: Int) {
         // Each computer driver has its own pace, so some are easy to beat and some take fast fingers.
         if (byComputer) input.punch = random.next() < (2.2f + 0.35f * (kart.id * 7 % 5)) * dt
         input.set(0f, boost = false, honk = false)
+        input.brake = false
         if (!input.punch) return
         input.punch = false
         kart.fightHits++

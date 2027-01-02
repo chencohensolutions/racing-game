@@ -242,12 +242,15 @@ class WeaponsTest {
     }
 
     @Test
-    fun bubblesStandBesideTheRoadAndHangBehindRamps() {
+    fun bubblesFloatOverTheRoadAndHangBehindRamps() {
         val race = Race(track)
         val boxes = race.weapons.boxes
         assertTrue(boxes.size >= 20, "Only ${boxes.size}")
-        val onGrass = boxes.count { !it.isInTheAir && abs(track.offsetAt(it.x, it.z, it.sample)) > track.halfWidth + Track.KERB_WIDTH }
-        assertTrue(onGrass >= 12, "Only $onGrass on the grass")
+        val onRoad = boxes.filter { !it.isInTheAir && !it.isStray }
+        assertTrue(onRoad.size >= 10, "Only ${onRoad.size} over the road")
+        // Nothing beside the road hides them, and they are not all in one lane.
+        for (box in onRoad) assertTrue(abs(track.offsetAt(box.x, box.z, box.sample)) < track.halfWidth - 2f, "Off the road")
+        assertTrue(onRoad.any { track.offsetAt(it.x, it.z, it.sample) > 2f } && onRoad.any { track.offsetAt(it.x, it.z, it.sample) < -2f } && onRoad.any { abs(track.offsetAt(it.x, it.z, it.sample)) < 1f })
         for (box in boxes) {
             assertTrue(abs(track.offsetAt(box.x, box.z, box.sample)) < track.limit(box.sample) - 1f, "Behind the wall")
             assertFalse(track.isLoop(box.sample))

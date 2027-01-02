@@ -63,6 +63,7 @@ internal class Puffs(private val ground: Ground, copies: List<FilamentInstance>)
             EventType.OUT -> repeat(8) { add(pose, 0f, 0f, 0.6f, 9f) }
             EventType.STUCK, EventType.UNSTUCK -> repeat(4) { add(pose, 0f, -1.6f, 0.28f, 6f) }
             EventType.PUNCH_HIT -> repeat(4) { add(pose, 0f, 0f, 0.3f, 7f) }
+            EventType.SIGN_BROKEN -> repeat(7) { add(pose, 0f, 1.5f, 0.3f, 9f, height = 1.2f) }
             EventType.YANK, EventType.JACK, EventType.BOUNCED, EventType.POGO -> repeat(5) { add(pose, 0f, 0f, 0.32f, 7f) }
             EventType.ANVIL_HIT -> repeat(10) { add(pose, 0f, 0f, 0.5f, 11f) }
             EventType.BUBBLE_POP -> repeat(8) { add(pose, 0f, 0f, 0.22f, 12f, up = 3f, height = 1.4f) }
