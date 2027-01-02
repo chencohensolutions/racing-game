@@ -185,18 +185,18 @@ class RaceTest {
     fun aHardShoveNearTheEdgeKnocksARivalOffAndTheyComeBack() {
         val race = sideBySide(gap = 1.5f)
         val (victim, attacker) = race.karts
-        attacker.boostMeter = 0.3f
-        repeat(60) {
-            race.inputs[1].set(-0.8f, boost = true, honk = false)
-            if (!victim.isOut) race.step()
-        }
+        // Comes from a little behind, at an angle.
+        KartPhysics.place(attacker, track, 28.5f, track.halfWidth - 4.5f)
+        attacker.yaw += 0.5f
+        KartPhysics.setSpeed(attacker, 40f)
+        repeat(60) { if (attacker.stats.knockouts == 0) race.step() }
         assertTrue(victim.isOut, "Nobody flew off")
+        assertTrue(abs(victim.roll) > 1f, "Out without tipping over")
         assertEquals(1, attacker.stats.knockouts)
         val types = (0 until race.events.size).map { race.events.type(it) }
         assertTrue(types.indexOf(EventType.OUT) == types.indexOf(EventType.KNOCKOUT) + 1)
         val before = victim.travelled
-        race.inputs[1].set(0f, boost = false, honk = false)
-        repeat(60 * 4) { race.step() }
+        repeat(60 * 5) { race.step() }
         assertFalse(victim.isOut)
         assertTrue(abs(track.offsetAt(victim.x, victim.z, victim.sample)) < track.halfWidth)
         assertTrue(victim.travelled > before - 1f)
@@ -224,6 +224,32 @@ class RaceTest {
         for (seed in 1..4) total += Race(track, seed = seed, playerIds = emptySet()).also { run(it) }.karts.sumOf { it.stats.knockouts }
         println("Knockouts in 4 races: $total")
         assertTrue(total in 4..120, "$total knockouts in 4 races")
+    }
+
+    @Test
+    fun aGentlePushDoesNotTipAnybodyOver() {
+        val race = sideBySide(gap = 1.5f)
+        race.karts[1].yaw += 0.15f
+        KartPhysics.setSpeed(race.karts[1], 28f)
+        repeat(60 * 2) { race.step() }
+        assertEquals(0, race.karts.sumOf { it.stats.knockouts })
+    }
+
+    @Test
+    fun aPushMovesBothKartsAlike() {
+        val a = Kart(0)
+        val b = Kart(1)
+        b.x = 2.2f
+        KartPhysics.setSpeed(a, 30f)
+        KartPhysics.setSpeed(b, 30f)
+        b.vx = -8f
+        val contact = Contact()
+        assertTrue(Collision.find(a, b, contact))
+        Collision.resolve(a, b, contact)
+        assertEquals(-8f, a.vx + b.vx, 0.01f)
+        assertEquals(60f, a.vz + b.vz, 0.01f)
+        assertTrue(a.vx < -4f, "Pushed with ${a.vx}")
+        assertTrue(a.loose, "The tyres hold on")
     }
 
     private fun hit(offsetBehind: Float, sideways: Float): Kart {
@@ -269,7 +295,12 @@ class RaceTest {
         val race = sideBySide(gap = 1.5f)
         val kart = race.karts[0]
         KartPhysics.place(kart, track, 30f, track.halfWidth + 1f)
-        OffRoadRescue.start(kart, track)
+        // Slides to the left at 11 metres a second.
+        kart.vx += track.dirZ[kart.sample] * 11f
+        kart.vz -= track.dirX[kart.sample] * 11f
+        kart.shovedBy = 1
+        assertTrue(Tumble.trip(kart))
+        OffRoadRescue.start(kart)
         val seen = mutableListOf(kart.outStage)
         var biggestJump = 0f
         repeat(60 * 5) {

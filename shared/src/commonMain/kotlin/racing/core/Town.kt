@@ -267,10 +267,10 @@ internal object TownDriving {
                 kart.vx += outX * inward * 1.2f
                 kart.vz += outZ * inward * 1.2f
             }
-            // Slide along it, so nobody gets stuck facing the ramp. Square on, go the way of the race.
+            // Slide along it, so nobody gets stuck facing the ramp. Unless it drives the other way, it turns the way of the race.
             val ahead = atan2(track.dirX[i], track.dirZ[i])
             val off = wrapAngle(ahead - kart.yaw)
-            val turn = if (abs(off) <= PI_F * 0.6f) off else wrapAngle(off + PI_F)
+            val turn = if (abs(off) <= PI_F * 0.8f) off else wrapAngle(off + PI_F)
             if (!kart.swirling) kart.yaw = wrapAngle(kart.yaw + turn * 0.15f)
             now = 0f
         }

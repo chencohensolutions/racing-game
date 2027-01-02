@@ -153,11 +153,13 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         kart.punchSide = side.toInt()
         // A fist on the back or front of a kart spins it, in the middle it only shoves.
         val along = alongNose(kart, target.x, target.z)
-        target.vx += cos(kart.yaw) * side * PUNCH_POWER
-        target.vz -= sin(kart.yaw) * side * PUNCH_POWER
+        val pushX = cos(kart.yaw) * side * PUNCH_POWER
+        val pushZ = -sin(kart.yaw) * side * PUNCH_POWER
+        target.vx += pushX
+        target.vz += pushZ
         target.spin += along * side * -PUNCH_SPIN
         if (abs(along) > 1.3f) Collision.startSwirl(target) else target.show(Face.SHOCKED, 0.8f)
-        markShoved(target, kart)
+        Collision.jolt(target, pushX, pushZ, kart.id)
         kart.stats.weaponHits++
         race.events.add(EventType.PUNCH_HIT, target.id)
     }
@@ -372,12 +374,6 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             race.events.add(EventType.SPLASH, kart.id)
             return
         }
-    }
-
-    private fun markShoved(victim: Kart, attacker: Kart) {
-        victim.slippery = maxOf(victim.slippery, 0.6f)
-        victim.shoved = KartRules.SHOVE_MEMORY
-        victim.shovedBy = attacker.id
     }
 
     private fun canBeHit(kart: Kart) = !kart.isOut && kart.safe <= 0f && kart.calm <= 0f

@@ -61,16 +61,18 @@ internal class KartView(private val transforms: TransformManager, private val gr
         ground.place(
             root,
             matrix.set(
-                pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw, pitch = pose.pitch, roll = pose.roll,
+                pose.x, pose.y, pose.z, yaw = pose.yaw + driftYaw, pitch = pose.pitch, roll = if (kart.isOut) 0f else pose.roll,
                 scaleX = 1f + squash - stretch * 0.4f,
                 scaleY = 1f - squash - stretch * 0.4f,
                 scaleZ = 1f + squash + stretch,
             ),
             pose.sample,
         )
-        val roll = rollOf(kart)
+        // A kart that tumbles turns around the middle of its weight.
+        val roll = if (kart.isOut) pose.roll else 0f
         val upsideDown = (1f - cos(roll)) / 2f
-        flip.set(0f, upsideDown * roofHeight(kart) + abs(sin(roll)) * 0.6f, 0f, roll = roll)
+        val up = if (kart.isOut) pose.middle - pose.y - KartPose.WEIGHT_UP * cos(roll) else 0f
+        flip.set(KartPose.WEIGHT_UP * sin(roll), up, 0f, roll = roll)
 
         // The springs move the whole kart. The engine shakes the body a little, and the driver leans into the turn.
         val jiggle = if (kart.isOut) 0f else sin(clock * 31f) * 0.008f * (1.2f - speedShare * 0.5f)
@@ -91,28 +93,6 @@ internal class KartView(private val transforms: TransformManager, private val gr
         // Each wheel stays on the ground under it, as far as its spring reaches.
         for (k in 0..1) place(frontWheels[k], 0f, pose.wheels[k], -kart.steer * 0.5f, frontSpin, 0f)
         for (k in 0..1) place(backWheels[k], 0f, pose.wheels[k + 2], 0f, backSpin, 0f)
-    }
-
-    /** The driver's head holds the kart up, until the driver is out. */
-    private fun roofHeight(kart: Kart): Float {
-        val gone = when (kart.outStage) {
-            OutStage.FLYING -> 0f
-            OutStage.CLIMBING -> smooth(kart.outProgress / 0.4f)
-            else -> 1f
-        }
-        return ON_HEAD + (ON_ROOF - ON_HEAD) * gone
-    }
-
-    /** One and a half turns in the air, then upside down until the driver flips the kart back. */
-    private fun rollOf(kart: Kart): Float = when (kart.outStage) {
-        OutStage.FLYING -> minOf(1f, kart.outProgress * 1.05f) * 3f * HALF_TURN * -kart.outSide
-        OutStage.CLIMBING -> HALF_TURN
-        OutStage.FLIPPING -> {
-            // Rocks it once, then over it goes, a little too far, and back.
-            val t = kart.outProgress
-            HALF_TURN * (1f + smooth((t - 0.25f) / 0.6f)) - 0.25f * sin(t * 9f) * (1f - t)
-        }
-        else -> 0f
     }
 
     /** The driver outside the kart. Places are in the kart's own space: x is its left side, z its front. */
@@ -189,8 +169,6 @@ internal class KartView(private val transforms: TransformManager, private val gr
         const val BACK_RADIUS = 0.52f
         const val HALF_TURN = PI.toFloat()
         const val QUARTER = HALF_TURN / 2
-        const val ON_HEAD = 2.65f
-        const val ON_ROOF = 1.5f
         const val STANDING = 0.36f
         const val BESIDE = 2.4f
         const val IN_FRONT = 3f
