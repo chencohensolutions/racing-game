@@ -315,6 +315,50 @@ class RaceTest {
     }
 
     @Test
+    fun theBrakeStopsAKartAndThenItRollsBackwards() {
+        val race = Race(track, kartCount = 1, playerIds = setOf(0))
+        repeat(60 * 4) { race.step() }
+        val kart = race.karts[0]
+        KartPhysics.place(kart, track, 780f, 0f)
+        KartPhysics.setSpeed(kart, 36f)
+        val from = kart.travelled
+        race.inputs[0].brake = true
+        var steps = 0
+        while (kart.speed > 0.5f && steps++ < 600) race.step()
+        assertTrue(steps < 90, "It took $steps steps to stop")
+        val stopped = kart.travelled - from
+        assertTrue(stopped in 8f..30f, "It stopped after $stopped m")
+        // Held on, it rolls back, slowly, and the wheel turns the nose the other way.
+        race.inputs[0].steer = 1f
+        val yaw = kart.yaw
+        repeat(120) { race.step() }
+        assertTrue(kart.speed < -3f && kart.speed >= -KartRules.REVERSE_SPEED - 0.5f, "Backwards at ${kart.speed}")
+        assertTrue(kart.travelled < from + stopped - 3f)
+        assertTrue(wrapAngle(kart.yaw - yaw) > 0.2f, "Steering right while rolling back turns the nose left")
+        assertFalse(kart.isOut)
+        // Let go, and it drives on.
+        race.inputs[0].brake = false
+        race.inputs[0].steer = 0f
+        repeat(120) { race.step() }
+        assertTrue(kart.speed > 15f, "Forwards again at ${kart.speed}")
+    }
+
+    @Test
+    fun nobodyBrakesInTheAirOrBoostsWhileBraking() {
+        val race = Race(track, kartCount = 1, playerIds = setOf(0))
+        repeat(60 * 4) { race.step() }
+        val kart = race.karts[0]
+        KartPhysics.place(kart, track, 780f, 0f)
+        KartPhysics.setSpeed(kart, 30f)
+        kart.boostMeter = 1f
+        race.inputs[0].brake = true
+        race.inputs[0].boost = true
+        repeat(20) { race.step() }
+        assertFalse(kart.boosting)
+        assertTrue(kart.speed < 25f)
+    }
+
+    @Test
     fun statisticsOfARace() {
         for (seed in 1..3) {
             val race = Race(track, seed = seed, playerIds = emptySet())

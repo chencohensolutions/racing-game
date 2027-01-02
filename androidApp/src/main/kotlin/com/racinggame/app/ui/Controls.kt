@@ -6,9 +6,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -143,15 +141,6 @@ internal fun RoundButton(
     }
 }
 
-/** The gifts behind the oldest one, in a row that grows to the left of the buttons. Any of them can be tapped. */
-@Composable
-internal fun MoreGifts(game: RaceGame, modifier: Modifier) {
-    val gifts = game.gifts
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        for (slot in gifts.size - 1 downTo 1) GiftButton(gifts[slot], 46.dp, Modifier) { game.useGift(slot) }
-    }
-}
-
 /** A round button with the picture of a gift. Without a gift it is an empty, faded place for one. */
 @Composable
 private fun GiftButton(item: Item, size: Dp, modifier: Modifier, onUse: () -> Unit) {
@@ -166,17 +155,26 @@ private fun GiftButton(item: Item, size: Dp, modifier: Modifier, onUse: () -> Un
     }
 }
 
+/**
+ * Everything for the right thumb, which rests on BOOST: the brake right beside it, the gift above it, and the punch
+ * above the brake. Nothing reaches into the middle of the screen, where the kart is.
+ */
 @Composable
 internal fun DriveButtons(game: RaceGame, modifier: Modifier) {
-    Box(modifier.size(210.dp, 205.dp)) {
-        RoundButton("HONK", Ink.pink, 54.dp, 13.sp, Modifier.align(Alignment.TopStart).offset(x = 12.dp, y = 30.dp)) { if (it) game.honk() }
+    Box(modifier.size(250.dp, 200.dp)) {
+        RoundButton("HONK", Ink.pink, 50.dp, 12.sp, Modifier.align(Alignment.BottomStart).offset(y = (-8).dp)) { if (it) game.honk() }
+        RoundButton("BRAKE", Ink.blue, 78.dp, 17.sp, Modifier.align(Alignment.BottomEnd).offset(x = (-116).dp), Ink.cream) { game.brake = it }
         RoundButton(
             if (game.fighting) "SLAP!" else if (game.plungerComes) "CATCH!" else "PUNCH",
             if (game.fighting) Ink.yellow else if (game.plungerComes) Ink.green else if (game.punchReady) Ink.red else Ink.faded,
-            76.dp, 18.sp, Modifier.align(Alignment.BottomStart), if (game.fighting || game.plungerComes) Ink.dark else Ink.cream, label = "Punch",
+            72.dp, 17.sp, Modifier.align(Alignment.TopEnd).offset(x = (-110).dp, y = 34.dp), if (game.fighting || game.plungerComes) Ink.dark else Ink.cream, label = "Punch",
         ) { if (it) game.punch() }
-        // The oldest gift is the big button. The others wait in [MoreGifts].
-        GiftButton(game.gifts.firstOrNull() ?: Item.NONE, 74.dp, Modifier.align(Alignment.TopEnd).offset(x = (-10).dp)) { game.useGift(0) }
+        // One button for all gifts: it shows the chosen one, and the badge on it goes on to the next.
+        val gifts = game.gifts
+        Box(Modifier.align(Alignment.TopEnd).offset(x = (-12).dp)) {
+            GiftButton(gifts.getOrNull(game.chosenGift) ?: Item.NONE, 74.dp, Modifier) { game.useGift() }
+            if (gifts.size > 1) RoundButton("+${gifts.size - 1}", Ink.yellow, 34.dp, 14.sp, Modifier.align(Alignment.TopStart).offset(x = (-16).dp, y = (-10).dp), label = "Next gift") { if (it) game.nextGift() }
+        }
         RoundButton("BOOST", Ink.yellow, 96.dp, 23.sp, Modifier.align(Alignment.BottomEnd), meter = { game.meter }) { game.boost = it }
     }
 }

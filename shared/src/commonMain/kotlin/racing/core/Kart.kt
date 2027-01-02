@@ -12,6 +12,9 @@ class KartInput {
     /** -1 is full left, 1 is full right. */
     var steer = 0f
     var boost = false
+
+    /** Held down: the kart slows to a stop, and then rolls backwards. */
+    var brake = false
     var honk = false
     var punch = false
 
@@ -25,6 +28,7 @@ class KartInput {
 
     internal fun copyFrom(other: KartInput) {
         set(other.steer, other.boost, other.honk)
+        brake = other.brake
         punch = other.punch
         useSlot = other.useSlot
     }
@@ -39,6 +43,7 @@ class KartInput {
     internal fun sync(s: StateStream) {
         steer = s.float(steer)
         boost = s.flag(boost)
+        brake = s.flag(brake)
     }
 
     fun set(steer: Float, boost: Boolean, honk: Boolean) {
@@ -92,6 +97,9 @@ class Kart(val id: Int) {
     var drift = 0; internal set
     var boostMeter = 0.3f; internal set
     var boosting = false; internal set
+
+    /** True while the driver holds the brake. */
+    var braking = false; internal set
 
     var outStage = OutStage.RACING; internal set
 
@@ -387,6 +395,7 @@ class Kart(val id: Int) {
         dog = s.float(dog)
         licked = s.float(licked)
         boosting = s.flag(boosting)
+        braking = s.flag(braking)
         onGrass = s.flag(onGrass)
         finished = s.flag(finished)
         recovering = s.flag(recovering)
@@ -462,6 +471,9 @@ class KartStats {
     /** Gifts used. */
     var gifts = 0; internal set
 
+    /** Arrow signs crashed into. */
+    var signs = 0; internal set
+
     internal fun sync(s: StateStream) {
         honks = s.int(honks)
         wallHits = s.int(wallHits)
@@ -474,12 +486,18 @@ class KartStats {
         fights = s.int(fights)
         fightsWon = s.int(fightsWon)
         gifts = s.int(gifts)
+        signs = s.int(signs)
     }
 }
 
 internal object KartRules {
     const val TOP_SPEED = 36f
     const val ACCELERATION = 17f
+
+    /** Braking in m/s², and how a kart rolls backwards while the brake stays held. */
+    const val BRAKING = 38f
+    const val REVERSE_SPEED = 7f
+    const val REVERSE_ACCELERATION = 9f
     const val BOOST_SPEED = 15f
 
     /** More speed for the one who pulls on a rope, and the share of it that is left for the one with the plunger on. */
@@ -547,6 +565,9 @@ internal object KartPhysics {
             return
         }
         kart.steer = approach(kart.steer, input.steer, 7f * dt)
+        // Nobody brakes upside down in a loop, on a rocket, or at the end of a rope.
+        kart.braking = input.brake && !kart.swirling && !kart.inLoop && kart.rocket <= 0f && kart.pulling <= 0f && !kart.finished
+        if (kart.braking) kart.boosting = false
         if (!kart.swirling) {
             updateDrift(kart, input.steer, dt, events)
             updateBoost(kart, input, dt, meterBonus, events)
@@ -657,7 +678,11 @@ internal object KartPhysics {
             if (kart.recovering) target *= 0.5f
             if (kart.flat > 0f) target *= Gifts.FLAT_SPEED
             target = minOf(target, kart.speedLimit)
-            ahead = approach(ahead, target, (if (fast || kart.isPulled) KartRules.BOOST_ACCELERATION else KartRules.ACCELERATION) * kart.press.coerceIn(0f, 1f) * dt)
+            if (kart.braking) {
+                // The brakes bite as hard as the tyres hold. Held on, the kart rolls backwards, to get back to something it missed.
+                val rate = if (ahead > 0f) KartRules.BRAKING * (1f - 0.3f * onGrass) else KartRules.REVERSE_ACCELERATION
+                ahead = approach(ahead, -KartRules.REVERSE_SPEED, rate * kart.press.coerceIn(0f, 1f) * dt)
+            } else ahead = approach(ahead, target, (if (fast || kart.isPulled) KartRules.BOOST_ACCELERATION else KartRules.ACCELERATION) * kart.press.coerceIn(0f, 1f) * dt)
         }
         kart.speed = ahead
         kart.vx = s * ahead + c * sideways
@@ -669,7 +694,8 @@ internal object KartPhysics {
             kart.spin -= kart.spin * 0.8f * dt
         } else {
             val turnRate = if (kart.drift != 0) KartRules.DRIFT_TURN_RATE else KartRules.TURN_RATE
-            var wanted = -kart.steer * turnRate * (kart.speed / 8f).coerceIn(0f, 1f)
+            // Rolling backwards, the wheel turns the nose the other way, as in every car.
+            var wanted = -kart.steer * turnRate * (kart.speed / 8f).coerceIn(-1f, 1f)
             // A light touch along the road, so a late turn does not end in the grass.
             wanted += wrapAngle(kart.roadYaw - kart.yaw).coerceIn(-0.5f, 0.5f) * ROAD_HELP * (1f - 0.5f * abs(kart.steer))
             if (kart.recovering) {
@@ -753,7 +779,7 @@ internal object KartPhysics {
         var gain = KartRules.METER_PER_SECOND
         if (kart.drift != 0) gain += KartRules.METER_PER_DRIFT_SECOND
         kart.boostMeter = minOf(1f, kart.boostMeter + gain * meterBonus * dt)
-        if (!kart.boosting && input.boost && kart.boostMeter >= KartRules.METER_TO_START) {
+        if (!kart.boosting && input.boost && !kart.braking && kart.boostMeter >= KartRules.METER_TO_START) {
             kart.boosting = true
             events.add(EventType.BOOST_START, kart.id)
         }
