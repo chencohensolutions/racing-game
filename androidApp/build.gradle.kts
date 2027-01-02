@@ -11,7 +11,7 @@ android {
         applicationId = "com.racinggame.app"
         minSdk = 26
         targetSdk = 36
-        // A push to main is released as this version, or as the one after the latest release when that is higher.
+        // A merge into the release branch is released as this version, or as the one after the latest release when that is higher.
         // The code is major * 1000 + minor.
         versionName = providers.gradleProperty("versionName").getOrElse("0.37")
         versionCode = versionName!!.split(".").let { (major, minor) -> major.toInt() * 1000 + minor.toInt() }

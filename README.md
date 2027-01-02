@@ -29,6 +29,12 @@ Needs JDK 21 and the Android SDK (platform 37).
 The `github` version updates itself from the releases here. The `play` version has no updater, and hosting a race with
 friends is a one-time purchase there (`PlayHosting.kt`, product `host_races`). Joining is free in both.
 
+## Release
+
+Merge `main` into the `release` branch with a pull request. `release.yml` then makes a GitHub release, which the phones
+with the `github` version update from, and puts the `play` version on Google Play's internal testing. The pull request's
+description becomes the release notes. A merge into `main` publishes nothing.
+
 ## Licences
 
 Everything used allows free commercial use. The list is in `androidApp/src/main/assets/licences`.
