@@ -44,7 +44,7 @@ internal class GiftsView(private val ground: Ground, models: Models, race: Race)
     private var clock = 0f
 
     /** How flat a kart is under an anvil, 0 to 1, for the one who draws the kart. */
-    fun flatness(kart: Int): Float = flat[kart]
+    fun flatness(kart: Int): Float = if (kart < flat.size) flat[kart] else 0f
 
     fun update(race: Race, poses: List<KartPose>, seconds: Float) {
         clock += seconds
@@ -77,6 +77,8 @@ internal class GiftsView(private val ground: Ground, models: Models, race: Race)
             draw(Item.ANVIL, matrix.set(anvil.x, rest + ANVIL_FROM * left * left, anvil.z, yaw = target.yaw + left * 3f, scaleX = ANVIL_SIZE * (1f - gone).coerceAtLeast(0.05f)), anvil.sample)
         }
         for (kart in race.karts) {
+            // A later race can have more karts than the one this was made for.
+            if (kart.id >= flat.size) continue
             flat[kart.id] = ease(flat[kart.id], if (kart.flat > 0f && !kart.isOut) 1f else 0f, 18f, seconds)
             drawDog(race, kart, poses)
             if (!kart.isOut) drawEffects(race, kart, poses)
@@ -107,7 +109,11 @@ internal class GiftsView(private val ground: Ground, models: Models, race: Race)
     }
 
     private fun bubble(item: Item, x: Float, y: Float, z: Float, sample: Int, size: Float, turn: Float, shake: Float = 0f) {
-        draw(item, matrix.set(x, y + insideUp(item) * size, z, yaw = turn, pitch = 0.25f, roll = shake, scaleX = INSIDE_SIZE * insideSize(item) * size), sample)
+        val fit = FITS[item.ordinal]
+        val inside = matrix.set(x, y, z, yaw = turn, pitch = 0.25f, roll = shake, scaleX = fit[3] * size)
+        // The model's middle, not its own zero point, goes to the middle of the bubble.
+        for (axis in 0..2) inside[12 + axis] -= inside[axis] * fit[0] + inside[4 + axis] * fit[1] + inside[8 + axis] * fit[2]
+        draw(item, inside, sample)
         draw(shells, matrix.set(x, y, z, roll = shake, scaleX = BUBBLE_SIZE * size), sample)
     }
 
@@ -221,7 +227,9 @@ internal class GiftsView(private val ground: Ground, models: Models, race: Race)
 
         /** A bubble is as wide as a kart, so its gift reads from far away. */
         const val BUBBLE_SIZE = 1.45f
-        const val INSIDE_SIZE = 1.25f
+        /** The gift's corners stay this far from the bubble's middle (the bubble's skin is at [BUBBLE_SIZE]). */
+        const val INSIDE_REACH = 1.3f
+        const val INSIDE_MOST = 1.25f
         const val BUBBLE_HEIGHT = 1.75f
 
         /** A bubble in the air hangs where the driver's hands are when the kart is at the height to reach it. */
@@ -243,11 +251,33 @@ internal class GiftsView(private val ground: Ground, models: Models, race: Race)
         }
 
         /** The plunger and the toilet were not made to fit in a bubble. */
-        fun insideSize(item: Item) = when (item) {
-            Item.PLUNGER, Item.TOILET -> 0.62f
-            else -> 1f
+        /**
+         * Where the middle of each gift's model is and how far its corners reach from there,
+         * measured from the models, so that every gift sits in the middle of its bubble and fits in it.
+         */
+        private val FITS = Item.entries.map { item ->
+            when (item) {
+                Item.PLUNGER -> fit(0.00f, 0.05f, -0.72f, 1.17f)
+                Item.TOILET -> fit(0.00f, 1.02f, -0.02f, 1.55f)
+                Item.POGO -> fit(0.00f, 0.08f, 0.00f, 0.94f)
+                Item.UMBRELLA -> fit(0.00f, -0.09f, 0.00f, 1.53f)
+                Item.ROCKET -> fit(0.00f, 0.09f, -0.07f, 1.04f)
+                Item.ANVIL -> fit(-0.16f, -0.07f, 0.00f, 1.01f)
+                Item.CLOUD -> fit(0.01f, -0.09f, 0.05f, 1.29f)
+                Item.TRAMPOLINE -> fit(0.00f, -0.10f, 0.00f, 1.22f)
+                Item.BUBBLE -> fit(-0.03f, 0.01f, 0.00f, 1.02f)
+                Item.TUBA -> fit(0.00f, 0.02f, 0.00f, 1.22f)
+                Item.GLASSES -> fit(0.00f, 0.00f, -0.18f, 1.04f)
+                Item.REMOTE -> fit(0.12f, 0.25f, 0.03f, 0.98f)
+                Item.ROD -> fit(-0.07f, -0.03f, 0.02f, 0.85f)
+                Item.POTION -> fit(-0.00f, 0.10f, 0.03f, 1.07f)
+                Item.JACK -> fit(0.12f, 0.07f, -0.09f, 1.08f)
+                Item.TORNADO -> fit(0.13f, -0.02f, 0.01f, 1.41f)
+                Item.DOG -> fit(0.00f, -0.05f, 0.01f, 1.16f)
+                else -> fit(0f, 0f, 0f, 1f)
+            }
         }
 
-        fun insideUp(item: Item) = if (item == Item.TOILET) -0.8f else 0f
+        private fun fit(x: Float, y: Float, z: Float, reach: Float) = floatArrayOf(x, y, z, minOf(INSIDE_MOST, INSIDE_REACH / reach))
     }
 }

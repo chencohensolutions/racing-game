@@ -35,9 +35,12 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
         shoveFor = maxOf(0f, shoveFor - dt)
         if (shoveFor <= 0f && random.next() < (0.15f + 0.4f * temper) * dt) lookForVictim(race)
         val gift = if (shoveFor > 0f) null else race.weapons.boxFor(kart, greed)
-        val aim = if (shoveFor > 0f) shoveSide * track.halfWidth * 0.95f else gift?.let { track.offsetAt(it.x, it.z, it.sample) } ?: offset
-        // Steer at the gift itself once it is close, so the kart is beside the road when it gets there.
-        if (gift != null && track.wrap(gift.sample - i) < track.wrap(goal - i)) goal = gift.sample
+        val aim = if (shoveFor > 0f) shoveSide * track.halfWidth * 0.95f else gift?.let { track.offsetAt(it.x, it.z, it.sample) } ?: around(race, offset)
+        // It drives in a straight line to a point shortly before the gift, and is level with the road again when it gets there.
+        if (gift != null) {
+            val before = track.wrap(gift.sample - i) - (LEVEL_BEFORE / track.step).toInt()
+            if (before > track.wrap(goal - i)) goal = track.wrap(i + before)
+        }
         val gx = track.x[goal] + track.dirZ[goal] * aim
         val gz = track.z[goal] - track.dirX[goal] * aim
         val wanted = atan2(gx - kart.x, gz - kart.z)
@@ -78,6 +81,21 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
         return false
     }
 
+    /** Where across the road to drive: [offset], or past a kart right ahead that is much slower, on the side with more road. */
+    private fun around(race: Race, offset: Float): Float {
+        val track = race.track
+        val own = track.offsetAt(kart.x, kart.z, kart.sample)
+        for (other in race.karts) {
+            if (other === kart || other.isOut) continue
+            val gap = other.travelled - kart.travelled
+            if (gap < 2f || gap > SEES_SLOW || other.speed > kart.speed - MUCH_SLOWER) continue
+            val theirs = track.offsetAt(other.x, other.z, other.sample)
+            if (abs(theirs - own) > PASS_BESIDE && abs(theirs - offset) > PASS_BESIDE) continue
+            return theirs + if (theirs > 0f) -PASS_BESIDE else PASS_BESIDE
+        }
+        return offset
+    }
+
     /** Picks a fight only with a kart beside this one that is closer to the edge of the road. */
     private fun lookForVictim(race: Race) {
         val track = race.track
@@ -91,5 +109,15 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
             shoveSide = sign(theirs)
             return
         }
+    }
+
+    private companion object {
+        /** So many metres before a gift beside the road, a computer driver wants to be level with the road again. */
+        const val LEVEL_BEFORE = 12f
+
+        /** It drives around a kart that is up to this far ahead and this much slower (m/s), this far beside it. */
+        const val SEES_SLOW = 22f
+        const val MUCH_SLOWER = 5f
+        const val PASS_BESIDE = 3.4f
     }
 }

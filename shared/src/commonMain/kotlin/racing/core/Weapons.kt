@@ -173,7 +173,10 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             val i = track.indexAt(distance)
             // Ramps get their own, in the air.
             if (track.isLoop(i) || track.jumps.any { distance > it.at - 10f && distance < it.at + it.length + 30f }) continue
-            val side = if (row % 2 == 0) 1f else -1f
+            // Left and right in turns, but in a bend on the inside: the grass on the outside only throws a kart at the fence.
+            var bend = 0f
+            for (k in -8..8) bend += track.curvature(track.wrap(i + k)) / 17f
+            val side = if (abs(bend) > BEND) (if (bend > 0f) 1f else -1f) else if (row % 2 == 0) 1f else -1f
             val stray = row % STRAY_EVERY == 2
             val town = track.town
             if (town == null) {
@@ -343,12 +346,15 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
     internal fun boxFor(kart: Kart, greed: Float): GiftBox? {
         if (kart.giftCount >= 3 || kart.swirling || kart.fighting) return null
         val track = race.track
+        val own = track.offsetAt(kart.x, kart.z, kart.sample)
         for ((k, box) in boxes.withIndex()) {
             if (!box.isThere || box.isInTheAir) continue
             val ahead = track.wrap(box.sample - kart.sample) * track.step
-            if (ahead < 4f || ahead > 50f) continue
+            if (ahead < 4f || ahead > FETCH_FROM) continue
             // The same driver always wants the same bubbles, so it does not change its mind on the way.
             if ((k * 7 + kart.id * 3) % 10 >= (greed * 6f + 2f - kart.giftCount * 2f)) continue
+            // Only when there is road enough left to get across to it without a sharp turn.
+            if (ahead < 4f + FETCH_ROOM * abs(track.offsetAt(box.x, box.z, box.sample) - own)) continue
             return box
         }
         return null
@@ -574,6 +580,13 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         private const val PUNCH_POWER = 11f
         private const val PUNCH_SPIN = 3.2f
         private const val BOX_EVERY = 75f
+
+        /** A computer driver sees a bubble from this far, and goes for it with this many metres of road for each metre to the side. */
+        private const val FETCH_FROM = 80f
+        private const val FETCH_ROOM = 5f
+
+        /** A road that turns more than this (1 / its radius in metres) counts as a bend. */
+        private const val BEND = 0.006f
 
         /** So far beside the road the bubbles stand, on the grass behind the kerb. */
         private const val BOX_BESIDE = 3.2f

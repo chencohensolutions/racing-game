@@ -256,6 +256,8 @@ class GiftsTest {
         val inLove = race.karts[1]
         val dear = race.karts[0]
         inLove.topSpeed = KartRules.TOP_SPEED * 1.05f
+        // This is about love alone: no fight when the two are side by side.
+        for (kart in race.karts) kart.fightRest = 60f
         // Computer drivers decide for themselves when to use a gift, so this one is used for them.
         assertTrue(race.gifts.use(dear, Item.POTION))
         assertEquals(0, inLove.loves)
