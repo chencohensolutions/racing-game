@@ -2,7 +2,7 @@ package com.racinggame.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -83,8 +83,9 @@ internal fun StreetMapView(game: RaceGame, town: Town, modifier: Modifier) {
 /** After a wrong turn: an arrow to the next checkpoint, and soon a button that brings the kart back. */
 @Composable
 internal fun WayBack(game: RaceGame, modifier: Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Canvas(Modifier.size(58.dp)) {
+    // In one line above the kart, so the road stays visible.
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(48.dp)) {
             rotate(-game.arrow * DEGREES) {
                 val w = size.width
                 val arrow = Path().apply {
@@ -101,7 +102,7 @@ internal fun WayBack(game: RaceGame, modifier: Modifier) {
                 drawPath(arrow, Ink.yellow)
             }
         }
-        if (game.mayGoBack) ToyButton("Take me back", Ink.pink, 20.sp, onClick = game::goBack) else Title("Wrong way!", 24.sp, colour = Ink.yellow)
+        if (game.mayGoBack) ToyButton("Take me back", Ink.pink, 18.sp, onClick = game::goBack) else Title("Wrong way!", 24.sp, colour = Ink.yellow)
     }
 }
 

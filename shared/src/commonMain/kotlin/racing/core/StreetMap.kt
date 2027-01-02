@@ -146,24 +146,26 @@ class StreetMap(
                 for (number in layers["housenumber"].orEmpty()) for (at in number.parts) {
                     if (at[0] !in 0f..UNITS - 0.1f || at[1] !in 0f..UNITS - 0.1f) continue
                     val (x, z) = metres(floatArrayOf(at[0], at[1])).toList()
-                    if (isNear(x, z)) numbers += HouseNumber(number.text("housenumber") ?: continue, x, z)
+                    if (isNear(x, z)) numbers += HouseNumber(number.text("housenumber")?.trim()?.ifEmpty { null } ?: continue, x, z)
                 }
+                val named = mutableListOf<Place>()
                 for (poi in layers["poi"].orEmpty()) {
                     val at = poi.parts.firstOrNull() ?: continue
                     if (at[0] !in 0f..UNITS - 0.1f || at[1] !in 0f..UNITS - 0.1f) continue
                     val (x, z) = metres(floatArrayOf(at[0], at[1])).toList()
                     val category = listOfNotNull(poi.text("subclass"), poi.text("class")).joinToString("_")
-                    if (isNear(x, z)) found += PlaceKinds.read(poi.text("name") ?: continue, category, x, z) ?: continue
+                    named += PlaceKinds.read(poi.text("name") ?: continue, category, x, z) ?: continue
                 }
-                // The same shop is often in both, a few metres apart.
-                places[tile]?.let { more -> found += readPlaces(more, ::metres).filter { new -> isNear(new.x, new.z) && found.none { isSame(it, new) } } }
+                // The same shop is often there twice, a few metres apart.
+                val more = places[tile]?.let { readPlaces(it, ::metres) }.orEmpty()
+                for (new in named + more) if (isNear(new.x, new.z) && found.none { isSame(it, new) }) found += new
             }
             return StreetMap(pieces.join(names), buildings, water, greens, rails, found, numbers)
         }
 
         private fun isSame(a: Place, b: Place): Boolean {
             val close = abs(a.x - b.x) < 60f && abs(a.z - b.z) < 60f
-            return close && (a.name in b.name || b.name in a.name || a.kind == b.kind && a.kind in ONE_AROUND)
+            return close && (a.name.contains(b.name, ignoreCase = true) || b.name.contains(a.name, ignoreCase = true) || a.kind == b.kind && a.kind in ONE_AROUND)
         }
 
         private fun isNear(x: Float, z: Float) = abs(x) < RADIUS && abs(z) < RADIUS

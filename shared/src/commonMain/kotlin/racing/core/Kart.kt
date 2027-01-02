@@ -168,6 +168,13 @@ class Kart(val id: Int) {
     internal var greased = -KartRules.GREASE_REST
     internal var honkWait = 0f
     internal var wallWait = 0f
+
+    /** Between houses: how long it has been around [jamX], [jamZ], and then for how long it turns to [wayOut]. */
+    internal var jammed = 0f
+    internal var jamX = 0f
+    internal var jamZ = 0f
+    internal var leaving = 0f
+    internal var wayOut = 0f
     internal var shoved = 0f
     internal var shovedBy = -1
     internal var catchUp = 1f
@@ -350,7 +357,7 @@ internal object KartPhysics {
         hop(kart, dt)
         land(kart, airTime, dt, events)
         touchSurface(kart, track, dt)
-        if (track.town == null) bounceOffWall(kart, track, events) else TownDriving.bounceOffHouses(kart, track.town, events)
+        if (track.town == null) bounceOffWall(kart, track, events) else TownDriving.bounceOffHouses(kart, track.town, dt, events)
         trackProgress(kart, track, dt, events)
     }
 
@@ -371,6 +378,8 @@ internal object KartPhysics {
         kart.passed = -1
         kart.furthest = kart.travelled
         kart.lostFor = 0f
+        kart.jammed = 0f
+        kart.leaving = 0f
         kart.astray = false
         kart.floor = track.rampAt(kart.x, kart.z, i)
     }

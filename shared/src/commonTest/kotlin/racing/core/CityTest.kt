@@ -214,6 +214,21 @@ class CityTest {
     }
 
     @Test
+    fun aKartFindsItsWayOutBetweenHouses() {
+        // A yard with one way out, to the north.
+        val walls = listOf(floatArrayOf(-12f, -12f, -5f, -12f, -5f, 12f, -12f, 12f), floatArrayOf(5f, -12f, 12f, -12f, 12f, 12f, 5f, 12f), floatArrayOf(-12f, -20f, 12f, -20f, 12f, -12f, -12f, -12f))
+        val town = Town(emptyList(), walls, intArrayOf(0))
+        assertTrue(abs(town.wayOut(0f, -9f, PI_F)) < 0.01f)
+    }
+
+    @Test
+    fun theCameraStaysOutOfShopFronts() {
+        val layout = routes.first().layout
+        val town = assertNotNull(layout.track.town)
+        for (board in assertNotNull(layout.city).boards) if (board.kind == BoardKind.NAME && !board.post) assertTrue(town.isInHouse(board.x + board.faceX * 2f, board.z + board.faceZ * 2f))
+    }
+
+    @Test
     fun signsSayWhatTheMapKnows() {
         val city = assertNotNull(routes.first().layout.city)
         val boards = city.boards.groupBy { it.kind }

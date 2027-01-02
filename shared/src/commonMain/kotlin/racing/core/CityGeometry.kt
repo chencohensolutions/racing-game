@@ -12,7 +12,7 @@ class CityBlock(
     val normals: FloatArray,
     /** Linear red, green, blue for each corner. */
     val colours: FloatArray,
-    /** For each corner: windows along the wall, and floors up. Each whole number is one window. 0, 0 on roofs. */
+    /** For each corner: windows along the wall, and floors up. Each whole number is one window. Below 0 where there are none, such as on roofs. */
     val windows: FloatArray,
     val indices: IntArray,
 )
@@ -35,19 +35,19 @@ class CityGeometry(city: City) {
 }
 
 internal class BlockBuilder {
-    private val p = mutableListOf<Float>()
-    private val n = mutableListOf<Float>()
-    private val c = mutableListOf<Float>()
-    private val w = mutableListOf<Float>()
-    private val ix = mutableListOf<Int>()
+    private val p = FloatList()
+    private val n = FloatList()
+    private val c = FloatList()
+    private val w = FloatList()
+    private val ix = IntList()
 
-    fun build() = CityBlock(p.toFloatArray(), n.toFloatArray(), c.toFloatArray(), w.toFloatArray(), ix.toIntArray())
+    fun build() = CityBlock(p.toArray(), n.toArray(), c.toArray(), w.toArray(), ix.toArray())
 
-    fun corner(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, colour: FloatArray, u: Float = 0f, v: Float = 0f): Int {
-        p += x; p += y; p += z
-        n += nx; n += ny; n += nz
-        c += colour[0]; c += colour[1]; c += colour[2]
-        w += u; w += v
+    fun corner(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, colour: FloatArray, u: Float = NO_WINDOWS, v: Float = NO_WINDOWS): Int {
+        p.add(x, y, z)
+        n.add(nx, ny, nz)
+        c.add(colour[0], colour[1], colour[2])
+        w.add(u); w.add(v)
         return p.size / 3 - 1
     }
 
@@ -57,7 +57,7 @@ internal class BlockBuilder {
         val ux = side(b, a, 0); val uy = side(b, a, 1); val uz = side(b, a, 2)
         val vx = side(e, a, 0); val vy = side(e, a, 1); val vz = side(e, a, 2)
         val facing = (uy * vz - uz * vy) * n[a * 3] + (uz * vx - ux * vz) * n[a * 3 + 1] + (ux * vy - uy * vx) * n[a * 3 + 2]
-        if (facing > 1e-7f) { ix += a; ix += b; ix += e } else if (facing < -1e-7f) { ix += a; ix += e; ix += b }
+        if (facing > 1e-7f) ix.add(a, b, e) else if (facing < -1e-7f) ix.add(a, e, b)
     }
 
     fun building(b: Building) {
@@ -73,12 +73,20 @@ internal class BlockBuilder {
             if (length < 0.05f) continue
             val nx = -(bz - az) / length * out
             val nz = (bx - ax) / length * out
-            val columns = if (length < 2.4f) 0f else maxOf(1f, (length / WINDOW_EVERY).roundToInt().toFloat())
-            val a = corner(ax, GROUND, az, nx, 0f, nz, b.walls)
-            corner(bx, GROUND, bz, nx, 0f, nz, b.walls, columns)
-            corner(ax, b.height, az, nx, 0f, nz, b.walls, 0f, b.floors.toFloat())
-            corner(bx, b.height, bz, nx, 0f, nz, b.walls, columns, b.floors.toFloat())
-            ix += if (out > 0f) listOf(a, a + 1, a + 2, a + 1, a + 3, a + 2) else listOf(a, a + 2, a + 1, a + 1, a + 2, a + 3)
+            // Short walls have no place for a window.
+            val from = if (length < 2.4f) NO_WINDOWS else 0f
+            val to = if (length < 2.4f) NO_WINDOWS else maxOf(1f, (length / WINDOW_EVERY).roundToInt().toFloat())
+            val a = corner(ax, GROUND, az, nx, 0f, nz, b.walls, from, 0f)
+            corner(bx, GROUND, bz, nx, 0f, nz, b.walls, to, 0f)
+            corner(ax, b.height, az, nx, 0f, nz, b.walls, from, b.floors.toFloat())
+            corner(bx, b.height, bz, nx, 0f, nz, b.walls, to, b.floors.toFloat())
+            if (out > 0f) {
+                ix.add(a, a + 1, a + 2)
+                ix.add(a + 1, a + 3, a + 2)
+            } else {
+                ix.add(a, a + 2, a + 1)
+                ix.add(a + 1, a + 2, a + 3)
+            }
         }
         if (b.pointed) pointedRoof(b, out) else {
             val first = p.size / 3
@@ -91,7 +99,7 @@ internal class BlockBuilder {
     /** Counter-clockwise from above, so the top is the visible side. */
     private fun upwards(s: FloatArray, first: Int, a: Int, b: Int, c: Int) {
         val turn = (s[b * 2 + 1] - s[a * 2 + 1]) * (s[c * 2] - s[a * 2]) - (s[b * 2] - s[a * 2]) * (s[c * 2 + 1] - s[a * 2 + 1])
-        ix += if (turn > 0f) listOf(first + a, first + b, first + c) else listOf(first + a, first + c, first + b)
+        if (turn > 0f) ix.add(first + a, first + b, first + c) else ix.add(first + a, first + c, first + b)
     }
 
     private fun pointedRoof(b: Building, out: Float) {
@@ -118,12 +126,13 @@ internal class BlockBuilder {
             val a = corner(ax, b.height, az, nx, ny, nz, b.roof)
             corner(bx, b.height, bz, nx, ny, nz, b.roof)
             corner(mx, top, mz, nx, ny, nz, b.roof)
-            ix += if (out > 0f) listOf(a, a + 1, a + 2) else listOf(a, a + 2, a + 1)
+            if (out > 0f) ix.add(a, a + 1, a + 2) else ix.add(a, a + 2, a + 1)
         }
     }
 
     private companion object {
         const val WINDOW_EVERY = 3.6f
+        const val NO_WINDOWS = -1f
 
         /** A little below the ground. */
         const val GROUND = -0.4f

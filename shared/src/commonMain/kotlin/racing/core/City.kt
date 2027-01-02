@@ -109,7 +109,7 @@ object CityTracks {
     }
 
     internal fun build(map: StreetMap, route: StreetRoute): TrackLayout {
-        val line = startNearPlayer(route)
+        val line = startNearPlayer(map, route)
         // The lap without ramps, to see what is where.
         val plan = Track("", line.points, HALF_WIDTH)
         val lap = Nearby(20f)
@@ -117,19 +117,21 @@ object CityTracks {
         val streets = streets(map, plan, lap)
         val crossings = crossings(map, plan)
         val buildings = buildings(map, plan, lap, streets)
-        val gates = gates(plan)
+        val roads = streets + lapStreets(plan)
+        val gates = gates(plan, Town(roads, emptyList(), intArrayOf(0)))
         val busiest = line.names.filterNotNull().groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
         val track = Track(
             name = busiest ?: "Your streets",
             controlPoints = line.points,
             halfWidth = HALF_WIDTH,
             reliefs = ramps(plan, gates, crossings),
-            town = Town(streets + lapStreets(plan), buildings.map { it.outline }, gates),
+            town = Town(roads, buildings.map { it.outline }, gates),
         )
         val near = SEE_BUILDINGS
         val water = scaled(map.water, plan, 400f).filter { shape -> (0 until plan.count step 3).all { distanceTo(shape, plan.x[it], plan.z[it]) > HALF_WIDTH + 12f } }
         val greens = scaled(map.greens, plan, near)
         val signs = CitySigns(map, track, streets, crossings, buildings)
+        checkNotNull(track.town).shopFronts = signs.shopFronts()
         val city = City(buildings, streets, signs.boards, signs.fronts, zebras(streets, crossings, lap), water, greens, rails(map, plan))
         return TrackLayout(track, scenery(track, city), city)
     }
@@ -202,7 +204,7 @@ object CityTracks {
     }
 
     /** One after each turn, and more on long streets. */
-    private fun gates(track: Track): IntArray {
+    private fun gates(track: Track, town: Town): IntArray {
         val turns = mutableListOf<Float>()
         var turned = 0f
         for (i in 0 until track.count) {
@@ -221,7 +223,18 @@ object CityTracks {
             for (k in 1..more) gates += last + (at - last) * k / (more + 1)
             if (at < track.length - 70f && at - gates.last() > 70f) gates += at
         }
+        for (k in 1 until gates.size) {
+            val before = gates[k - 1] + 50f
+            val after = (gates.getOrNull(k + 1) ?: track.length) - 50f
+            // Both legs of the arch stand beside the streets, so not at a crossing.
+            gates[k] = (0..40).map { gates[k] + (if (it % 2 == 0) it else -it - 1) * 2f }.firstOrNull { it in before..after && isClear(track, town, it) } ?: gates[k]
+        }
         return gates.map { track.indexAt(it) }.distinct().toIntArray()
+    }
+
+    private fun isClear(track: Track, town: Town, metres: Float): Boolean {
+        val i = track.indexAt(metres)
+        return floatArrayOf(-ARCH_LEG, ARCH_LEG).none { town.isStreet(track.x[i] + track.dirZ[i] * it, track.z[i] - track.dirX[i] * it, 1.4f) }
     }
 
     private fun zebras(streets: List<TownStreet>, crossings: List<Crossing>, lap: Nearby): List<Zebra> {
@@ -248,7 +261,8 @@ object CityTracks {
                     val s = streets[own]
                     var close = true
                     if (s.onLap) { close = false; lap.each(px, pz, 2f) { close = true } }
-                    if (close && zebras.none { abs(it.x - px) < 9f && abs(it.z - pz) < 9f }) zebras += Zebra(px, pz, arm.dirX, arm.dirZ, s.halfWidth)
+                    val zebra = Zebra(px, pz, arm.dirX, arm.dirZ, s.halfWidth)
+                    if (close && zebras.none { touch(it, zebra) }) zebras += zebra
                     break
                 }
                 out += 2f
@@ -257,8 +271,20 @@ object CityTracks {
         return zebras
     }
 
-    /** Moves the start to a straight piece close to the player. */
-    private fun startNearPlayer(route: StreetRoute): StreetRoute {
+    private fun touch(a: Zebra, b: Zebra): Boolean {
+        for (i in -2..2) for (j in -2..2) {
+            val dx = a.x + a.dirZ * a.halfWidth * i / 2 - b.x - b.dirZ * b.halfWidth * j / 2
+            val dz = a.z - a.dirX * a.halfWidth * i / 2 - b.z + b.dirX * b.halfWidth * j / 2
+            if (dx * dx + dz * dz < 36f) return true
+        }
+        return false
+    }
+
+    /** Moves the start to a straight piece close to the player, and not on a crossing. */
+    private fun startNearPlayer(map: StreetMap, route: StreetRoute): StreetRoute {
+        val meeting = map.streets.flatMap { listOf(Triple(it.from, it.x1, it.z1), Triple(it.to, it.x2, it.z2)) }.groupBy { it.first }.values.filter { it.size >= 3 }
+        val crossings = Nearby(20f)
+        for ((i, c) in meeting.withIndex()) crossings.add(i, c[0].second * SCALE, c[0].third * SCALE)
         val p = route.points
         val n = p.size / 2
         fun away(i: Int) = sqrt(p[i * 2] * p[i * 2] + p[i * 2 + 1] * p[i * 2 + 1])
@@ -270,7 +296,13 @@ object CityTracks {
         val start = (0 until n).minBy { i ->
             // The karts wait on the 32 metres behind the start line.
             val straight = (-9..9).maxOf { abs(wrapAngle(heading(i + it) - heading(i))) }
-            away(i) + max(0f, straight - 0.12f) * 250f
+            var busy = 0f
+            crossings.each(p[i * 2], p[i * 2 + 1], 20f) { k ->
+                val dx = meeting[k][0].second * SCALE - p[i * 2]
+                val dz = meeting[k][0].third * SCALE - p[i * 2 + 1]
+                if (dx * dx + dz * dz < 20f * 20f) busy = 60f
+            }
+            away(i) + max(0f, straight - 0.12f) * 250f + busy
         }
         val points = FloatArray(n * 2) { p[(it + start * 2) % (n * 2)] }
         return StreetRoute(points, List(n) { route.names[(it + start) % n] })
@@ -496,6 +528,9 @@ object CityTracks {
     }
 
     private const val GATE_SCALE = 1.5f * HALF_WIDTH / 8.5f
+
+    /** From the middle of the arch to the middle of its leg. The model is 8.6 wide at scale 1. */
+    private const val ARCH_LEG = 8.6f * GATE_SCALE
 
     /** Walls and roof of whole buildings with a purpose. [Landmarks] adds the rest of their looks. */
     private val SPECIAL = mapOf(

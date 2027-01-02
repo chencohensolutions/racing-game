@@ -29,6 +29,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
+import kotlin.concurrent.thread
 
 /**
  * Makes races from the real streets around this phone: finds out where it is, gets that piece of OpenStreetMap, and
@@ -181,9 +182,13 @@ class Streets(context: Context) {
         folder.mkdirs()
         val wanted = (tiles.map(::fileOf) + tiles.map(::placesOf)).toSet()
         folder.listFiles()?.forEach { if (it !in wanted) it.delete() }
-        if (tiles.any { !isFresh(fileOf(it)) }) downloadStreets(tiles)
         // A race without shop names is still a race.
-        runCatching { downloadPlaces(tiles) }.onFailure { Log.w("Racing", "Places", it) }
+        val places = thread { runCatching { downloadPlaces(tiles) }.onFailure { Log.w("Racing", "Places", it) } }
+        try {
+            if (tiles.any { !isFresh(fileOf(it)) }) downloadStreets(tiles)
+        } finally {
+            places.join()
+        }
     }
 
     private fun downloadStreets(tiles: List<MapTile>) {
@@ -198,7 +203,7 @@ class Streets(context: Context) {
     }
 
     private fun save(bytes: ByteArray, file: File) {
-        val part = File(folder, "part")
+        val part = File(folder, "${file.name}.part")
         part.writeBytes(bytes)
         if (!part.renameTo(file)) throw IOException("Can't save the map")
     }
@@ -227,6 +232,8 @@ class Streets(context: Context) {
 
     private fun get(address: String, part: FilePart? = null): ByteArray {
         val connection = URL(address).openConnection() as HttpURLConnection
+        // After a good answer the line to the server stays open for the next question, which saves time.
+        var isGood = false
         try {
             connection.connectTimeout = 15_000
             connection.readTimeout = 20_000
@@ -235,14 +242,14 @@ class Streets(context: Context) {
                 connection.setRequestProperty("Range", "bytes=${part.offset}-${part.offset + part.length - 1}")
                 // Without this answer, the whole file would come.
                 if (connection.responseCode != 206) throw IOException("The places server said ${connection.responseCode}")
-                return connection.inputStream.use { it.readBytes() }
+                return connection.inputStream.use { it.readBytes() }.also { isGood = true }
             }
             // Open sea and the like.
             if (connection.responseCode == 204) return ByteArray(0)
             if (connection.responseCode != 200) throw IOException("The map server said ${connection.responseCode}")
-            return connection.inputStream.use { it.readBytes() }
+            return connection.inputStream.use { it.readBytes() }.also { isGood = true }
         } finally {
-            connection.disconnect()
+            if (!isGood) connection.disconnect()
         }
     }
 

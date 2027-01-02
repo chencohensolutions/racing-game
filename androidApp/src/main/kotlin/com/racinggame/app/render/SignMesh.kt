@@ -37,6 +37,9 @@ internal class SignMesh(private val engine: Engine, private val scene: Scene, fi
         var x = 0
         var y = 0
         var rowHeight = 0
+
+        /** Only as high as needed. Its smaller copies need an even number of them. */
+        val height get() = ((y + rowHeight + 31) / 32 * 32).coerceAtMost(SIZE)
     }
 
     class Cell(val x: Int, val y: Int, val width: Int, val height: Int)
@@ -90,12 +93,12 @@ internal class SignMesh(private val engine: Engine, private val scene: Scene, fi
     }
 
     fun add(page: Page) {
-        val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(SIZE, page.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.rgb(250, 244, 230))
         for (board in page.boards.distinctBy(::nameOf)) paint(canvas, board, page.cells.getValue(nameOf(board)))
         val texture = Texture.Builder()
-            .width(SIZE).height(SIZE)
+            .width(SIZE).height(page.height)
             .levels(LEVELS)
             .sampler(Texture.Sampler.SAMPLER_2D)
             .format(Texture.InternalFormat.SRGB8_A8)
@@ -134,8 +137,9 @@ internal class SignMesh(private val engine: Engine, private val scene: Scene, fi
         val room = cell.width - cell.height * 0.3f
         val wide = pen.measureText(board.text)
         // Long names get smaller letters, and very long ones are cut off.
-        if (wide > room) pen.textSize *= maxOf(room / wide, 0.5f)
-        val text = TextUtils.ellipsize(board.text, pen, room, TextUtils.TruncateAt.END).toString()
+        val isNumber = board.kind == BoardKind.HOUSE_NUMBER
+        if (wide > room) pen.textSize *= if (isNumber) room / wide else maxOf(room / wide, 0.5f)
+        val text = if (isNumber) board.text else TextUtils.ellipsize(board.text, pen, room, TextUtils.TruncateAt.END).toString()
         canvas.drawText(text, (left + right) / 2, (top + bottom) / 2 - (pen.ascent() + pen.descent()) / 2, pen)
         canvas.restore()
     }
@@ -180,7 +184,7 @@ internal class SignMesh(private val engine: Engine, private val scene: Scene, fi
                     corners.putFloat(x).putFloat(y).putFloat(z)
                     corners.putNormal(fx, 0f, fz, frame)
                     corners.putFloat((cell.x + if (right > 0f) cell.width - 0.5f else 0.5f) / SIZE)
-                    corners.putFloat((cell.y + if (up > 0f) 0.5f else cell.height - 0.5f) / SIZE)
+                    corners.putFloat((cell.y + if (up > 0f) 0.5f else cell.height - 0.5f) / page.height)
                     positions[(count + k) * 3] = x; positions[(count + k) * 3 + 1] = y; positions[(count + k) * 3 + 2] = z
                 }
                 for (k in intArrayOf(0, 1, 2, 0, 2, 3)) order.putInt(count + k)

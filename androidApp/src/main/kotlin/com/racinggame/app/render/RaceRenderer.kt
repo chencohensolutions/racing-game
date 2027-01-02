@@ -92,7 +92,7 @@ class RaceRenderer(
     private val pointerPlace = Transform()
     private var clock = 0f
 
-    /** Loading, in small steps. One is done on each screen refresh, so a slow phone still answers touches meanwhile. */
+    /** Loading, in small steps. A few are done on each screen refresh, so a slow phone still answers touches meanwhile. */
     private val toLoad = ArrayDeque<() -> Unit>()
 
     init {
@@ -133,8 +133,9 @@ class RaceRenderer(
         Choreographer.getInstance().postFrameCallback(this)
         // The game went to another track, and a new renderer is about to take over.
         if (game.layout !== layout) return
-        toLoad.removeFirstOrNull()?.let { step ->
-            step()
+        if (toLoad.isNotEmpty()) {
+            val began = System.nanoTime()
+            while (toLoad.isNotEmpty() && System.nanoTime() - began < LOAD_FOR) toLoad.removeFirst()()
             return
         }
         val seconds = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
@@ -312,6 +313,9 @@ class RaceRenderer(
         const val POINTER_SIZE = 2.6f
         const val POINTER_HEIGHT = 10f
         const val BLOCKS_AT_ONCE = 8
+
+        /** Nanoseconds of loading on each screen refresh. */
+        const val LOAD_FOR = 12_000_000L
         val MIRROR_SCENERY = setOf(PropKind.HILL, PropKind.DONUT_ARCH)
         val WARM_UP_MIRROR = ScreenArea(0, 0, 64, 16)
         const val JUICE = 30

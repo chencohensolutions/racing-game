@@ -2,7 +2,9 @@ package racing.core
 
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** A straight piece of street in game metres. [onLap] is true when the race goes along it. */
@@ -94,8 +96,39 @@ class Town internal constructor(
     /** Name of the street at a place, for someone who drives towards [yaw]. */
     fun nameAt(px: Float, pz: Float, yaw: Float): String? = streetAt(px, pz, yaw, 3f).let { if (it < 0) null else streets[it].name }
 
-    /** True when a camera here would look at the inside of a house. */
-    fun isInHouse(px: Float, pz: Float): Boolean = hitsWall(px, pz, 0.8f)
+    /** Awnings, columns and giant food in front of the houses. Karts drive under them, but a camera there would see nothing else. */
+    internal var shopFronts: List<FloatArray> = emptyList()
+        set(value) {
+            field = value
+            frontGrid = Grid(12f, value.size, { i, reach -> reach(low(value[i], 0), low(value[i], 1), high(value[i], 0), high(value[i], 1)) })
+        }
+    private var frontGrid: Grid? = null
+
+    /** True when a camera here would look at the inside of a house, or of something on its wall. */
+    fun isInHouse(px: Float, pz: Float): Boolean {
+        if (hitsWall(px, pz, 0.8f)) return true
+        val grid = frontGrid ?: return false
+        val cell = grid.cellAt(px, pz)
+        if (cell < 0) return false
+        for (k in grid.starts[cell] until grid.starts[cell + 1]) if (isInside(shopFronts[grid.things[k]], px, pz)) return true
+        return false
+    }
+
+    /** The direction with the most free ground, and of equal ones the closest to [yaw]. */
+    internal fun wayOut(px: Float, pz: Float, yaw: Float): Float {
+        var best = yaw
+        var most = -1f
+        for (k in 0 until 16) {
+            // 0, 1, -1, 2, -2 and so on, so the closest ones come first.
+            val turn = (if (k % 2 == 1) (k + 1) / 2 else -k / 2) * PI_F / 8
+            val dx = sin(yaw + turn)
+            val dz = cos(yaw + turn)
+            var free = 2f
+            while (free < 20f && !hitsWall(px + dx * free, pz + dz * free)) free += 1.5f
+            if (free > most) { most = free; best = yaw + turn }
+        }
+        return wrapAngle(best)
+    }
 
     /** Number of the next checkpoint for a kart, from 0 to the number of [gates]. */
     fun nextGate(kart: Kart): Int = (kart.passed + 1).mod(gates.size)
@@ -225,8 +258,32 @@ internal object TownDriving {
         kart.floor = now
     }
 
-    fun bounceOffHouses(kart: Kart, town: Town, events: RaceEvents) {
+    /** Seconds in the same place at a wall, before the kart turns around by itself. */
+    private const val JAMMED = 0.8f
+    private const val TURN_AROUND = 0.9f
+
+    fun bounceOffHouses(kart: Kart, town: Town, dt: Float, events: RaceEvents) {
+        if (kart.leaving > 0f) {
+            kart.leaving -= dt
+            val off = wrapAngle(kart.wayOut - kart.yaw)
+            kart.yaw = wrapAngle(kart.yaw + off * minOf(1f, 9f * dt))
+            kart.spin = 0f
+        }
+        val fromX = kart.x - kart.jamX
+        val fromZ = kart.z - kart.jamZ
+        if (fromX * fromX + fromZ * fromZ > 9f) {
+            kart.jamX = kart.x
+            kart.jamZ = kart.z
+            kart.jammed = 0f
+        } else kart.jammed += dt
         if (!town.hitsWall(kart.x, kart.z)) return
+        // Between two walls a kart would bounce from one to the other for ever.
+        if (kart.jammed > JAMMED && kart.leaving <= 0f && !kart.swirling && !kart.isOut) {
+            kart.jammed = 0f
+            kart.leaving = TURN_AROUND
+            kart.wayOut = town.wayOut(kart.x, kart.z, kart.yaw)
+            town.hitsWall(kart.x, kart.z)
+        }
         kart.x += town.outX * town.depth
         kart.z += town.outZ * town.depth
         val outward = -(kart.vx * town.outX + kart.vz * town.outZ)
@@ -237,7 +294,7 @@ internal object TownDriving {
         val along = atan2(-town.outZ, town.outX)
         val off = wrapAngle(along - kart.yaw)
         val turn = if (abs(off) <= PI_F / 2) off else wrapAngle(off + PI_F)
-        if (!kart.swirling) kart.yaw = wrapAngle(kart.yaw + turn * 0.35f)
+        if (!kart.swirling && kart.leaving <= 0f) kart.yaw = wrapAngle(kart.yaw + turn * 0.35f)
         if (kart.wallWait > 0f) return
         kart.wallWait = 0.35f
         kart.drift = 0

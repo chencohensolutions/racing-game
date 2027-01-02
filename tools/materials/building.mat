@@ -23,8 +23,8 @@ fragment {
         vec2 soft = max(fwidth(uv), vec2(0.001));
         vec2 cell = fract(uv);
         vec2 number = floor(uv);
-        // Walls too short for a window, and roofs, have no width here.
-        float wall = step(0.0001, uv.x + uv.y) * step(0.0001, soft.x - 0.001);
+        // Walls too short for a window, and roofs, are below 0 here.
+        float wall = step(-0.5, uv.x);
         float frame = inBox(cell, vec2(0.5, 0.52), vec2(0.30, 0.33), soft);
         float glass = inBox(cell, vec2(0.5, 0.52), vec2(0.23, 0.26), soft);
         float sill = inBox(cell, vec2(0.5, 0.16), vec2(0.36, 0.04), soft);

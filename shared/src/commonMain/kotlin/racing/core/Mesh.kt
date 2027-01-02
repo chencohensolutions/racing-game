@@ -19,7 +19,7 @@ internal class MeshBuilder {
     private val p = FloatList()
     private val n = FloatList()
     private val c = FloatList()
-    private val ix = mutableListOf<Int>()
+    private val ix = IntList()
 
     /** Four corners for the next [quad], in the order near left, near right, far left, far right, seen from above. */
     val corners = FloatArray(12)
@@ -28,7 +28,7 @@ internal class MeshBuilder {
         override val positions = p.toArray()
         override val normals = n.toArray()
         override val colours = c.toArray()
-        override val indices = ix.toIntArray()
+        override val indices = ix.toArray()
     }
 
     /** With [below], the other side is the visible one. */
@@ -45,12 +45,16 @@ internal class MeshBuilder {
         for (value in q) p.add(value)
         repeat(4) {
             n.add(nx, ny, nz)
-            c.add(colour[0], colour[1], colour[2])
-            c.add(1f)
+            c.add(colour[0], colour[1], colour[2], 1f)
         }
         // Counter-clockwise from above, so the top side is the visible one.
-        ix += if (below) listOf(first, first + 2, first + 1, first + 1, first + 2, first + 3)
-        else listOf(first, first + 1, first + 2, first + 1, first + 3, first + 2)
+        if (below) {
+            ix.add(first, first + 2, first + 1)
+            ix.add(first + 1, first + 2, first + 3)
+        } else {
+            ix.add(first, first + 1, first + 2)
+            ix.add(first + 1, first + 3, first + 2)
+        }
     }
 
     /** A level shape with any outline. */
@@ -65,19 +69,44 @@ internal class MeshBuilder {
         for (k in t.indices step 3) {
             val a = t[k]; val b = t[k + 1]; val e = t[k + 2]
             val turn = (shape[b * 2 + 1] - shape[a * 2 + 1]) * (shape[e * 2] - shape[a * 2]) - (shape[b * 2] - shape[a * 2]) * (shape[e * 2 + 1] - shape[a * 2 + 1])
-            ix += if (turn > 0f) listOf(first + a, first + b, first + e) else listOf(first + a, first + e, first + b)
+            if (turn > 0f) ix.add(first + a, first + b, first + e) else ix.add(first + a, first + e, first + b)
         }
     }
+}
 
-    private class FloatList {
-        private var data = FloatArray(4096)
-        var size = 0; private set
+/** Numbers that grow in number, without an object for each: a city has hundreds of thousands. */
+internal class FloatList {
+    private var data = FloatArray(4096)
+    var size = 0; private set
 
-        fun add(vararg values: Float) {
-            if (size + values.size > data.size) data = data.copyOf(data.size * 2)
-            for (v in values) data[size++] = v
-        }
+    operator fun get(i: Int) = data[i]
 
-        fun toArray() = data.copyOf(size)
+    fun add(value: Float) {
+        if (size == data.size) data = data.copyOf(size * 2)
+        data[size++] = value
     }
+
+    fun add(a: Float, b: Float, c: Float) {
+        add(a); add(b); add(c)
+    }
+
+    fun add(a: Float, b: Float, c: Float, d: Float) {
+        add(a, b, c); add(d)
+    }
+
+    fun toArray() = data.copyOf(size)
+}
+
+internal class IntList {
+    private var data = IntArray(4096)
+    private var size = 0
+
+    /** A triangle. */
+    fun add(a: Int, b: Int, c: Int) {
+        if (size + 3 > data.size) data = data.copyOf(data.size * 2)
+        data[size] = a; data[size + 1] = b; data[size + 2] = c
+        size += 3
+    }
+
+    fun toArray() = data.copyOf(size)
 }

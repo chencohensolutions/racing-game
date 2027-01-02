@@ -38,8 +38,9 @@ class CityGround private constructor(mesh: Mesh) : Mesh by mesh {
                     band(s, length, s.halfWidth, ROAD_Y, ROAD)
                     dashes(i, s, length)
                 }
-                for (side in floatArrayOf(-1f, 1f)) kerb(i, s, length, side, isLap = i >= city.streets.size)
+                if (i < city.streets.size) for (side in floatArrayOf(-1f, 1f)) kerb(i, s, length, side)
             }
+            for (side in floatArrayOf(-1f, 1f)) lapKerb(side)
             for (zebra in city.zebras) zebra(zebra)
             startLine()
             ramps()
@@ -120,12 +121,12 @@ class CityGround private constructor(mesh: Mesh) : Mesh by mesh {
         }
 
         /** Stones along the edge, where no other street comes in. */
-        private fun kerb(own: Int, s: TownStreet, length: Float, side: Float, isLap: Boolean) {
+        private fun kerb(own: Int, s: TownStreet, length: Float, side: Float) {
             val dx = (s.x2 - s.x1) / length
             val dz = (s.z2 - s.z1) / length
             val ex = s.x1 + dz * side * s.halfWidth
             val ez = s.z1 - dx * side * s.halfWidth
-            val pieces = maxOf(1, (length / 2f).roundToInt())
+            val pieces = maxOf(1, length.roundToInt())
             var from = -1
             for (piece in 0..pieces) {
                 val open = piece < pieces && run {
@@ -134,8 +135,8 @@ class CityGround private constructor(mesh: Mesh) : Mesh by mesh {
                     grid.each(ex + dx * at, ez + dz * at, 8f) { i ->
                         if (i == own) return@each
                         val o = town.streets[i]
-                        // Where the lap runs along a street, only the street has kerbs.
-                        val margin = if (isLap && i < city.streets.size) 0.25f else -0.2f
+                        // Where the lap runs along a street, only the lap has kerbs.
+                        val margin = if (i >= city.streets.size) 0.25f else -0.2f
                         if (distanceToLine(ex + dx * at, ez + dz * at, o.x1, o.z1, o.x2, o.z2) < o.halfWidth + margin) free = false
                     }
                     free
@@ -148,9 +149,37 @@ class CityGround private constructor(mesh: Mesh) : Mesh by mesh {
             }
         }
 
+        /** The same for the lap, as one smooth line around the bends. */
+        private fun lapKerb(side: Float) {
+            fun edge(i: Int, out: Float, at: Int, y: Float) {
+                val offset = side * track.halfWidth + out
+                q[at] = track.x[i] + track.dirZ[i] * offset; q[at + 1] = y; q[at + 2] = track.z[i] - track.dirX[i] * offset
+            }
+            val profile = profile(side)
+            for (i in 0 until track.count) {
+                val j = track.wrap(i + 1)
+                val x = (track.x[i] + track.x[j]) / 2 + track.dirZ[i] * side * track.halfWidth
+                val z = (track.z[i] + track.z[j]) / 2 - track.dirX[i] * side * track.halfWidth
+                var free = true
+                grid.each(x, z, 8f) { k ->
+                    val o = town.streets[k]
+                    if (k < city.streets.size && distanceToLine(x, z, o.x1, o.z1, o.x2, o.z2) < o.halfWidth - 0.3f) free = false
+                }
+                if (free) for (k in 1 until profile.size) {
+                    val (l, ly) = profile[k - 1]
+                    val (r, ry) = profile[k]
+                    edge(i, l, 0, ly); edge(i, r, 3, ry); edge(j, l, 6, ly); edge(j, r, 9, ry)
+                    mesh.quad(KERB)
+                }
+            }
+        }
+
+        /** Distance from the edge and height, from left to right, seen along the street. */
+        private fun profile(side: Float) =
+            if (side > 0f) listOf(0.42f to 0f, 0.36f to KERB_Y, 0.06f to KERB_Y, 0f to ROAD_Y) else listOf(0f to ROAD_Y, -0.06f to KERB_Y, -0.36f to KERB_Y, -0.42f to 0f)
+
         private fun stones(x: Float, z: Float, dx: Float, dz: Float, a: Float, b: Float, side: Float) {
-            // From left to right, seen along the street.
-            val profile = if (side > 0f) listOf(0.42f to 0f, 0.36f to KERB_Y, 0.06f to KERB_Y, 0f to ROAD_Y) else listOf(0f to ROAD_Y, -0.06f to KERB_Y, -0.36f to KERB_Y, -0.42f to 0f)
+            val profile = profile(side)
             for (k in 1 until profile.size) {
                 val (l, ly) = profile[k - 1]
                 val (r, ry) = profile[k]

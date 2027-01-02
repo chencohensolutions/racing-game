@@ -41,13 +41,15 @@ internal class CitySigns(
         for (c in crossings.sortedBy { toLap(it.x, it.z) }) {
             if (out.size >= MOST_STREET_SIGNS) break
             for (name in c.arms.mapNotNull { it.name }.distinct()) {
+                // Wide streets cross in more than one place.
+                if (out.any { it.text == name && abs(it.x - c.x) < 40f && abs(it.z - c.z) < 40f }) continue
                 val spots = c.arms.filter { it.name == name }.flatMap { arm -> listOf(1f, -1f).flatMap { side -> (8..24 step 2).map { Triple(arm, side, it.toFloat()) } } }
                 val spot = spots.sortedBy { it.third }.firstOrNull { (arm, side, away) ->
                     val (x, z) = corner(arm, side, away)
                     // Both ends must be off all streets.
                     val end = STREET_SIGN / 2 - 0.4f
                     !town.isStreet(x + arm.dirX * end, z + arm.dirZ * end, 0.5f) && !town.isStreet(x - arm.dirX * end, z - arm.dirZ * end, 0.5f) &&
-                        !town.hitsWall(x, z, 0.5f) && isFree(x, z, 4f)
+                        !town.hitsWall(x, z, 0.5f) && isFree(x, z, STREET_SIGN)
                 } ?: continue
                 val (arm, side, away) = spot
                 val (x, z) = corner(arm, side, away)
@@ -202,6 +204,17 @@ internal class CitySigns(
         return false
     }
 
+    /** The space that names, awnings and giant food take in front of the walls, seen from above. */
+    fun shopFronts(): List<FloatArray> = out.filter { it.kind == BoardKind.NAME }.map { b ->
+        val near = if (b.post) -2f else -1f
+        val far = if (b.post) 2f else FRONT_DEEP
+        val half = b.width / 2 + 0.8f
+        floatArrayOf(
+            b.x + b.faceZ * half + b.faceX * near, b.z - b.faceX * half + b.faceZ * near, b.x - b.faceZ * half + b.faceX * near, b.z + b.faceX * half + b.faceZ * near,
+            b.x - b.faceZ * half + b.faceX * far, b.z + b.faceX * half + b.faceZ * far, b.x + b.faceZ * half + b.faceX * far, b.z - b.faceX * half + b.faceZ * far,
+        )
+    }
+
     private fun houseNumbers() {
         val near = map.houseNumbers.map { it to toLap(it.x * scale, it.z * scale) }.filter { it.second < 90f }.sortedBy { it.second }
         for ((number, _) in near.take(MOST_NUMBERS)) {
@@ -226,6 +239,7 @@ internal class CitySigns(
         internal const val PORCH_DEEP = 1.7f
         internal const val LINTEL = 3.6f
         private const val STREET_SIGN = 6.2f
+        private const val FRONT_DEEP = 4f
         private const val SEE_PLACES = 110f
         private const val MOST_STREET_SIGNS = 70
         private const val MOST_PLACES = 90
