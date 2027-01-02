@@ -67,8 +67,11 @@ class Kart(val id: Int) {
     /** True after a swirl, until it points along the road again. */
     val straightening: Boolean get() = recovering
 
-    /** True while it slides after driving through grease. */
-    val sliding: Boolean get() = greased > 0f
+    /** True while it slides on the water of a toilet. */
+    val sliding: Boolean get() = wet > KartRules.WET_SECONDS - KartRules.SLIDE_SECONDS
+
+    /** How much water is on it, from 1 just after hitting a toilet to 0. */
+    val wetness: Float get() = (wet / KartRules.WET_SECONDS).coerceIn(0f, 1f)
 
     /** Direction of the road here, for a calm camera while the kart spins. */
     var roadYaw = 0f; internal set
@@ -177,8 +180,8 @@ class Kart(val id: Int) {
     internal var burst = 0f
     internal var slippery = 0f
 
-    /** Seconds of sliding after driving through grease. Below 0 the wheels are clean again, but not ready for more. */
-    internal var greased = -KartRules.GREASE_REST
+    /** Seconds until it is dry after hitting a toilet. Below 0 it is dry, but not ready for more. */
+    internal var wet = -KartRules.DRY_REST
     internal var honkWait = 0f
     internal var wallWait = 0f
 
@@ -228,7 +231,7 @@ class Kart(val id: Int) {
         driftTime = s.float(driftTime)
         burst = s.float(burst)
         slippery = s.float(slippery)
-        greased = s.float(greased)
+        wet = s.float(wet)
         honkWait = s.float(honkWait)
         wallWait = s.float(wallWait)
         shoved = s.float(shoved)
@@ -304,8 +307,10 @@ internal object KartRules {
     const val GRIP = 9f
     const val DRIFT_GRIP = 3.6f
     const val SLIPPERY_GRIP = 2f
-    const val GREASE_GRIP = 1.5f
-    const val GREASE_REST = 2f
+    const val WET_GRIP = 1.5f
+    const val WET_SECONDS = 2f
+    const val SLIDE_SECONDS = 1.2f
+    const val DRY_REST = 2f
     const val SWIRL_GRIP = 0.9f
 
     /** A turn held this long, this hard, becomes a drift. */
@@ -364,7 +369,7 @@ internal object KartPhysics {
         bounceOnGrass(kart, dt)
         kart.burst = maxOf(0f, kart.burst - dt)
         kart.slippery = maxOf(0f, kart.slippery - dt)
-        kart.greased = maxOf(-KartRules.GREASE_REST, kart.greased - dt)
+        kart.wet = maxOf(-KartRules.DRY_REST, kart.wet - dt)
         kart.swirl = maxOf(0f, kart.swirl - dt)
         kart.calm = maxOf(0f, kart.calm - dt)
         kart.wallWait = maxOf(0f, kart.wallWait - dt)
@@ -421,7 +426,7 @@ internal object KartPhysics {
         val before = sqrt(ahead * ahead + sideways * sideways)
         val grip = when {
             kart.swirling -> KartRules.SWIRL_GRIP
-            kart.greased > 0f -> KartRules.GREASE_GRIP
+            kart.sliding -> KartRules.WET_GRIP
             kart.slippery > 0f -> KartRules.SLIPPERY_GRIP
             kart.drift != 0 -> KartRules.DRIFT_GRIP
             else -> KartRules.GRIP

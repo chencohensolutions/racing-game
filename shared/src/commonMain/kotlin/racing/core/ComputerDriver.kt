@@ -61,7 +61,7 @@ internal class ComputerDriver(private val kart: Kart, seed: Int) {
             val along = Weapons.alongNose(kart, other.x, other.z)
             val side = abs(Weapons.besideNose(kart, other.x, other.z))
             if (kart.item == Item.PLUNGER && along in 6f..40f && side < 3f + along * 0.15f) return true
-            if (kart.item == Item.GREASE && along in -25f..-5f && side < 6f) return true
+            if (kart.item == Item.TOILET && along in -25f..-5f && side < 6f) return true
         }
         return false
     }

@@ -11,7 +11,7 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Gift boxes, plungers on ropes, grease and boxing gloves on springs. */
+/** Gift boxes, plungers on ropes, toilets and boxing gloves on springs. */
 internal class WeaponsView(private val ground: Ground, models: Models, weapons: Weapons, kartCount: Int) {
     private fun Models.roots(name: String, count: Int, shadows: Boolean = true) = loadMany(name, count, shadows).map { it.root }.toIntArray()
 
@@ -19,7 +19,7 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
     private val plungers = models.roots("plunger", weapons.plungers.size)
     private val held = models.roots("plunger", kartCount)
     private val ropes = models.roots("rope", ROPES * PIECES, shadows = false)
-    private val puddles = models.roots("puddle", weapons.puddles.size, shadows = false)
+    private val toilets = models.roots("toilet", weapons.toilets.size)
     private val gloves = models.roots("glove", kartCount)
     private val arms = models.roots("arm", kartCount, shadows = false)
     private val boxSize = FloatArray(boxes.size)
@@ -43,14 +43,21 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
                 ground.place(plungers[i], matrix.set(plunger.x, FLIGHT, plunger.z, yaw = plunger.yaw + wobble, pitch = wobble * 0.6f, roll = plunger.age * 9f, scaleX = SIZE), plunger.sample)
             }
         }
-        for (i in puddles.indices) {
-            val puddle = weapons.puddles[i]
-            if (!puddle.active) ground.hide(puddles[i])
+        for (i in toilets.indices) {
+            val toilet = weapons.toilets[i]
+            if (!toilet.active) ground.hide(toilets[i])
             else {
-                val left = Weapons.PUDDLE_SECONDS - puddle.age
-                val size = minOf(1f, puddle.age * 5f, left).coerceAtLeast(0.05f) * 1.15f
-                // Each puddle lies at its own height, so two of them never flicker where they overlap.
-                ground.place(puddles[i], matrix.set(puddle.x, Track.ROAD_HEIGHT + 0.01f + i * 0.004f, puddle.z, yaw = i * 1.1f, scaleX = size), puddle.sample)
+                val facing = atan2(ground.track.dirX[toilet.sample], ground.track.dirZ[toilet.sample]) + PI.toFloat()
+                val broken = toilet.brokenFor
+                // Waddles on the road, looking at whoever comes. After a hit it flies up and turns over.
+                val step = sin(toilet.age * 9f + i)
+                val size = minOf(1f, toilet.age * 5f, Weapons.TOILET_SECONDS - toilet.age, (1.3f - broken) * 4f).coerceAtLeast(0.05f) * 1.15f
+                val up = if (broken > 0f) 11f * broken - 9f * broken * broken else kotlin.math.abs(step) * 0.12f
+                ground.place(
+                    toilets[i],
+                    matrix.set(toilet.x, Track.ROAD_HEIGHT + maxOf(0f, up), toilet.z, yaw = facing + broken * 5f, pitch = broken * 9f, roll = if (broken > 0f) 0f else step * 0.13f, scaleX = size),
+                    toilet.sample,
+                )
             }
         }
         for (i in held.indices) {

@@ -122,25 +122,50 @@ class WeaponsTest {
     }
 
     @Test
-    fun greaseTakesTheGripForASecondButNotTheSpeed() {
+    fun aToiletMakesTheKartBehindWetOnce() {
         val race = race(ahead = 14f, left = 0f)
-        race.karts[1].item = Item.GREASE
+        race.karts[1].item = Item.TOILET
         race.karts[1].itemUses = 2
         race.inputs[1].useItem = true
         race.step()
         race.inputs[1].useItem = false
         val victim = race.karts[0]
-        var greasy = 0
-        repeat(120) {
-            val before = victim.speed
+        var wet = 0
+        var sliding = 0
+        repeat(240) {
             race.step()
-            if (!victim.sliding) return@repeat
-            greasy++
-            assertTrue(victim.speed > before - 0.2f, "slowed from $before to ${victim.speed}")
+            if (victim.wetness > 0f) wet++
+            if (victim.sliding) sliding++
         }
-        assertTrue(greasy in 55..65, "$greasy steps")
+        assertTrue(wet in 115..125, "Wet for $wet steps")
+        assertTrue(sliding in 65..80, "Slid for $sliding steps")
+        assertEquals(1, race.types().count { it == EventType.SPLASH })
         assertEquals(0, victim.stats.swirls)
-        assertEquals(0, race.karts[1].stats.weaponHits - 1)
+        assertEquals(1, race.karts[1].stats.weaponHits)
+        assertFalse(race.weapons.toilets.any { it.active })
+    }
+
+    @Test
+    fun aToiletStaysOnTheRoad() {
+        val race = race(ahead = -30f, left = 4f)
+        val kart = race.karts[0]
+        kart.item = Item.TOILET
+        kart.itemUses = 1
+        race.inputs[0].useItem = true
+        race.step()
+        race.inputs[0].useItem = false
+        val toilet = race.weapons.toilets.first { it.active }
+        // Nobody else comes past it.
+        KartPhysics.place(race.karts[1], track, 120f, 0f)
+        val start = track.offsetAt(toilet.x, toilet.z, toilet.sample)
+        var walked = 0f
+        repeat(60 * 15) {
+            race.step()
+            val offset = track.offsetAt(toilet.x, toilet.z, toilet.sample)
+            walked = maxOf(walked, abs(offset - start))
+            assertTrue(abs(offset) < track.halfWidth * 0.8f)
+        }
+        assertTrue(walked > 3f, "Walked only $walked")
     }
 
     @Test

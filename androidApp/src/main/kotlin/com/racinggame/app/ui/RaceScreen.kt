@@ -119,6 +119,7 @@ private fun RaceView(game: RaceGame, stats: FrameStats, backend: Engine.Backend)
 
 @Composable
 private fun Hud(game: RaceGame) {
+    WaterOnScreen(game)
     SteeringPad(game, Modifier.fillMaxHeight().fillMaxWidth(0.55f))
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
         Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.Bottom) {
@@ -140,7 +141,7 @@ private fun Hud(game: RaceGame) {
         Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 66.dp), Ink.yellow)
         if (game.showSteeringHint) {
             PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
-                Words("Slide here to steer. Long turns fill BOOST.\nGift boxes hold plungers to hold rivals back, or grease to drop.\nPUNCH just before a plunger hits you to catch it.", 15.sp)
+                Words("Slide here to steer. Long turns fill BOOST.\nGift boxes hold plungers to hold rivals back, or toilets to leave behind.\nPUNCH just before a plunger hits you to catch it.", 15.sp)
             }
         }
         DriveButtons(game, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
