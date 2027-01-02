@@ -14,7 +14,7 @@ mkdir -p assets/models assets/environment assets/materials
 "$PYTHON" tools/environment/build_sky.py "$work/sky.hdr"
 "$FILAMENT/bin/cmgen" --quiet --format=ktx --size=128 --deploy="$work/sky" "$work/sky.hdr" > /dev/null
 cp "$work/sky/sky_ibl.ktx" "$work/sky/sky_skybox.ktx" assets/environment/
-for material in toy building; do
+for material in toy building sign; do
     "$FILAMENT/bin/matc" --platform mobile --api opengl --api vulkan --optimize-size \
         --output "assets/materials/$material.filamat" "tools/materials/$material.mat"
 done

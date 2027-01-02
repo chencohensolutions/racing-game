@@ -47,7 +47,7 @@ internal object OffRoadRescue {
             kart.yaw = wrapAngle(kart.yaw + wrapAngle(kart.roadYaw - kart.yaw) * minOf(1f, 14f * dt))
         }
         KartPhysics.follow(kart, track)
-        kart.slope = track.slopeAt(kart.x, kart.z, kart.sample)
+        kart.slope = if (track.town == null) track.slopeAt(kart.x, kart.z, kart.sample) else 0f
         kart.tilt = atan(kart.slope)
         kart.speed = 0f
         if (kart.outProgress < 1f) return
@@ -98,6 +98,13 @@ internal object OffRoadRescue {
     }
 
     private fun keepInside(kart: Kart, track: Track) {
+        track.town?.let { town ->
+            if (town.hitsWall(kart.x, kart.z)) {
+                kart.x += town.outX * town.depth
+                kart.z += town.outZ * town.depth
+            }
+            return
+        }
         val i = kart.sample
         val offset = track.offsetAt(kart.x, kart.z, i)
         val extra = abs(offset) - track.limit(i)

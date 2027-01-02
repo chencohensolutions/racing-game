@@ -5,17 +5,20 @@ import racing.core.KartPose
 import racing.core.Track
 import racing.core.Weapons
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.sqrt
 
-/** Gift boxes, rolling watermelons, grease and boxing gloves on springs. */
+/** Gift boxes, plungers on ropes, grease and boxing gloves on springs. */
 internal class WeaponsView(private val ground: Ground, models: Models, weapons: Weapons, kartCount: Int) {
     private fun Models.roots(name: String, count: Int, shadows: Boolean = true) = loadMany(name, count, shadows).map { it.root }.toIntArray()
 
     private val boxes = models.roots("gift_box", weapons.boxes.size)
-    private val melons = models.roots("melon", weapons.melons.size)
-    private val held = models.roots("melon", kartCount)
+    private val plungers = models.roots("plunger", weapons.plungers.size)
+    private val held = models.roots("plunger", kartCount)
+    private val ropes = models.roots("rope", ROPES * PIECES, shadows = false)
     private val puddles = models.roots("puddle", weapons.puddles.size, shadows = false)
     private val gloves = models.roots("glove", kartCount)
     private val arms = models.roots("arm", kartCount, shadows = false)
@@ -31,12 +34,13 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
             if (boxSize[i] < 0.03f) ground.hide(boxes[i])
             else ground.place(boxes[i], matrix.set(box.x, 1.25f + sin(clock * 2.6f + i) * 0.18f, box.z, yaw = clock * 1.4f + i, scaleX = boxSize[i]), box.sample)
         }
-        for (i in melons.indices) {
-            val melon = weapons.melons[i]
-            if (!melon.active) ground.hide(melons[i])
+        for (i in plungers.indices) {
+            val plunger = weapons.plungers[i]
+            if (!plunger.active) ground.hide(plungers[i])
             else {
-                val bounce = kotlin.math.abs(sin(melon.age * 9f)) * 0.5f
-                ground.place(melons[i], matrix.set(melon.x, Track.ROAD_HEIGHT + 0.65f + bounce, melon.z, yaw = melon.yaw, pitch = melon.age * 16f, scaleX = 1.15f), melon.sample)
+                // Wobbles in the air like an arrow.
+                val wobble = sin(plunger.age * 22f) * 0.12f
+                ground.place(plungers[i], matrix.set(plunger.x, FLIGHT, plunger.z, yaw = plunger.yaw + wobble, pitch = wobble * 0.6f, roll = plunger.age * 9f, scaleX = SIZE), plunger.sample)
             }
         }
         for (i in puddles.indices) {
@@ -50,20 +54,62 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
             }
         }
         for (i in held.indices) {
-            if (i >= karts.size || karts[i].caughtFrom < 0 || karts[i].isOut) ground.hide(held[i])
-            else {
+            if (i >= karts.size || karts[i].isOut) ground.hide(held[i])
+            else if (karts[i].isPulled) {
+                // On the side of the kart where the rope comes from.
+                val pose = poses[i]
+                val to = poses[karts[i].pulledBy]
+                val yaw = atan2(pose.x - to.x, pose.z - to.z)
+                val shake = sin(clock * 38f) * 0.06f
+                ground.place(held[i], matrix.set(pose.x - sin(yaw) * STUCK_AT, pose.y + 1f, pose.z - cos(yaw) * STUCK_AT, yaw = yaw + shake, pitch = shake, scaleX = SIZE), pose.sample)
+            } else if (karts[i].caughtFrom >= 0) {
                 // Held up over the driver's head, ready to throw.
                 val pose = poses[i]
                 val wobble = sin(clock * 11f + i) * 0.08f
-                ground.place(held[i], matrix.set(pose.x, pose.y + HELD_UP + wobble, pose.z, yaw = pose.yaw, roll = wobble), pose.sample)
-            }
+                ground.place(held[i], matrix.set(pose.x, pose.y + HELD_UP + wobble, pose.z, yaw = pose.yaw, roll = wobble, scaleX = SIZE), pose.sample)
+            } else ground.hide(held[i])
         }
+        var rope = 0
+        for (i in karts.indices) if (karts[i].isPulled && !karts[i].isOut && rope < ROPES) {
+            val end = poses[i]
+            drawRope(rope++, poses[karts[i].pulledBy], end.x, end.y + 1f, end.z, STUCK_AT + LENGTH, end.sample, tight = true)
+        }
+        for (plunger in weapons.plungers) if (plunger.active && rope < ROPES) drawRope(rope++, poses[plunger.owner], plunger.x, FLIGHT, plunger.z, LENGTH, plunger.sample, tight = false)
+        for (k in rope * PIECES until ropes.size) ground.hide(ropes[k])
         for (i in gloves.indices) {
             if (i < karts.size && karts[i].punchTime > 0f) drawPunch(i, karts[i], poses[i])
             else {
                 ground.hide(gloves[i])
                 ground.hide(arms[i])
             }
+        }
+    }
+
+    /** From the nose of [from] to [gap] metres before a place, in short pieces that follow the road. */
+    private fun drawRope(rope: Int, from: KartPose, endX: Float, endY: Float, endZ: Float, gap: Float, endSample: Int, tight: Boolean) {
+        val dx = endX - from.x
+        val dz = endZ - from.z
+        val length = sqrt(dx * dx + dz * dz)
+        val first = NOSE / length
+        val last = 1f - gap / length
+        if (length < 0.1f || last <= first) {
+            for (k in 0 until PIECES) ground.hide(ropes[rope * PIECES + k])
+            return
+        }
+        val startY = from.y + 0.9f
+        // A flying rope swings, and a tight one trembles.
+        fun high(t: Float) = startY + (endY - startY) * t + sin(t * PI.toFloat()) * if (tight) sin(clock * 45f) * 0.07f else sin(clock * 9f + t * 9f) * 0.3f
+        val yaw = atan2(dx, dz)
+        val step = (last - first) / PIECES
+        var sample = from.sample
+        for (k in 0 until PIECES) {
+            val a = first + step * k
+            val rise = high(a + step) - high(a)
+            val flat = step * length
+            val x = from.x + dx * a
+            val z = from.z + dz * a
+            sample = ground.track.nearest(x, z, if (k > PIECES / 2) endSample else sample)
+            ground.place(ropes[rope * PIECES + k], matrix.set(x, high(a), z, yaw = yaw, pitch = -atan2(rise, flat), scaleX = 1f, scaleZ = sqrt(flat * flat + rise * rise) * 1.03f), sample)
         }
     }
 
@@ -83,5 +129,18 @@ internal class WeaponsView(private val ground: Ground, models: Models, weapons: 
     private companion object {
         const val START = 0.7f
         const val HELD_UP = 3.3f
+        const val SIZE = 1.25f
+
+        /** From the cup of the plunger to the end of its stick. */
+        const val LENGTH = 1.9f
+
+        /** From the middle of a kart to the plunger on it, and to the start of a rope. */
+        const val STUCK_AT = 1.9f
+        const val NOSE = 1.7f
+        const val FLIGHT = Track.ROAD_HEIGHT + 1.1f
+        const val ROPES = 8
+
+        /** Short pieces, so a rope follows hills. */
+        const val PIECES = 10
     }
 }

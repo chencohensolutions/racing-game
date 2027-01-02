@@ -10,10 +10,15 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 /** A straight piece of street from the map, in real metres. Pieces that meet share a node. */
-class Street(val name: String?, val kind: String, val from: Int, val to: Int, val x1: Float, val z1: Float, val x2: Float, val z2: Float)
+class Street(val name: String?, val kind: String, val from: Int, val to: Int, val x1: Float, val z1: Float, val x2: Float, val z2: Float) {
+    /** A big road around the neighborhood. */
+    val isFast: Boolean get() = kind == "trunk"
+}
 
 /** A building from the map: its outline in real metres, and what the map says about its looks, if anything. */
 class Footprint(val outline: FloatArray, val height: Float?, val colour: String?, val seed: Int)
+
+class HouseNumber(val text: String, val x: Float, val z: Float)
 
 /** A square of the map at zoom level 14, about 2 km wide. */
 data class MapTile(val x: Int, val y: Int)
@@ -22,15 +27,26 @@ data class MapTile(val x: Int, val y: Int)
  * Real streets, buildings and water around one place, from OpenStreetMap (© OpenStreetMap contributors, ODbL).
  * The place is at 0, 0. North is +z and west is +x, because in this game left of +z is +x. Otherwise the city would be mirrored.
  */
-class StreetMap(val streets: List<Street>, val buildings: List<Footprint>, val water: List<FloatArray>) {
+class StreetMap(
+    val streets: List<Street>,
+    val buildings: List<Footprint>,
+    val water: List<FloatArray>,
+    /** Parks, lawns, sports fields and woods. */
+    val greens: List<FloatArray> = emptyList(),
+    /** Railway tracks, each as one line. */
+    val rails: List<FloatArray> = emptyList(),
+    val places: List<Place> = emptyList(),
+    val houseNumbers: List<HouseNumber> = emptyList(),
+) {
     companion object {
         const val ZOOM = 14
 
         /** How far around the place to look, in metres. */
         private const val RADIUS = 900f
 
-        /** Streets a race can use. Motorways, foot paths, parking lanes and so on are left out. */
-        private val STREETS = setOf("primary", "secondary", "tertiary", "minor")
+        /** Streets to draw. Motorways, foot paths, parking lanes and so on are left out. A race uses all but [Street.isFast]. */
+        private val STREETS = setOf("trunk", "primary", "secondary", "tertiary", "minor")
+        private val GREENS = mapOf("landcover" to setOf("grass", "wood"), "landuse" to setOf("pitch", "playground", "cemetery", "recreation_ground"), "park" to null)
         private const val UNITS = 4096
         private const val EARTH = 40_075_016.686
         private const val METRES_PER_FLOOR = 3.66f
@@ -40,7 +56,10 @@ class StreetMap(val streets: List<Street>, val buildings: List<Footprint>, val w
 
         /** Points this close, in metres, are the same crossing. The map rounds to about half a metre. */
         private const val SAME = 1.1f
-        private const val MOST_WATER_CORNERS = 400
+        private const val MOST_CORNERS = 400
+
+        /** Rarely are there two of these next to each other, even when the names differ. */
+        private val ONE_AROUND = setOf(PlaceKind.TRAIN, PlaceKind.WORSHIP, PlaceKind.PARK, PlaceKind.SCHOOL)
 
         private fun column(longitude: Double) = (longitude + 180) / 360 * (1 shl ZOOM)
         private fun row(latitude: Double): Double {
@@ -63,16 +82,21 @@ class StreetMap(val streets: List<Street>, val buildings: List<Footprint>, val w
 
         /**
          * Reads map tiles in the OpenMapTiles layout, as OpenFreeMap and others serve them.
+         * [places] are tiles of the same squares with more names of shops and so on, see [readPlaces].
          * Throws [IllegalArgumentException] when one of them isn't a map.
          */
-        fun read(tiles: Map<MapTile, ByteArray>, latitude: Double, longitude: Double): StreetMap {
+        fun read(tiles: Map<MapTile, ByteArray>, latitude: Double, longitude: Double, places: Map<MapTile, ByteArray> = emptyMap()): StreetMap {
             val size = metresPerTile(latitude)
             val pieces = Pieces()
             val buildings = mutableListOf<Footprint>()
             val water = mutableListOf<FloatArray>()
             val names = mutableListOf<Pair<String, FloatArray>>()
+            val greens = mutableListOf<FloatArray>()
+            val rails = mutableListOf<FloatArray>()
+            val found = mutableListOf<Place>()
+            val numbers = mutableListOf<HouseNumber>()
             for ((tile, bytes) in tiles) {
-                val layers = readTile(bytes, setOf("transportation", "transportation_name", "building", "water"))
+                val layers = readTile(bytes, setOf("transportation", "transportation_name", "building", "water", "poi", "housenumber") + GREENS.keys)
                 val left = tile.x - column(longitude)
                 val top = tile.y - row(latitude)
                 fun metres(shape: FloatArray) = FloatArray(shape.size) { k ->
@@ -80,6 +104,10 @@ class StreetMap(val streets: List<Street>, val buildings: List<Footprint>, val w
                 }
                 for (road in layers["transportation"].orEmpty()) {
                     val kind = road.text("class") ?: continue
+                    if (kind == "rail" && road.text("brunnel") != "tunnel") for (line in road.parts) {
+                        val rail = metres(line)
+                        if (rail.indices.step(2).any { isNear(rail[it], rail[it + 1]) }) rails += rail
+                    }
                     if (kind !in STREETS) continue
                     for (line in road.parts) for (k in 2 until line.size step 2) {
                         // Neighbouring tiles overlap a little, so each keeps only its own part.
@@ -106,10 +134,38 @@ class StreetMap(val streets: List<Street>, val buildings: List<Footprint>, val w
                     }
                 }
                 for (lake in layers["water"].orEmpty()) for (ring in lake.parts) {
-                    if (ring.size in 6..MOST_WATER_CORNERS * 2 && areaOf(ring) < 0f) water += metres(ring)
+                    if (ring.size in 6..MOST_CORNERS * 2 && areaOf(ring) < 0f) water += metres(ring)
                 }
+                for ((layer, kinds) in GREENS) for (green in layers[layer].orEmpty()) {
+                    if (kinds != null && green.text("class") !in kinds) continue
+                    for (ring in green.parts) if (ring.size in 6..MOST_CORNERS * 2 && areaOf(ring) < 0f) {
+                        val shape = metres(ring)
+                        if (shape.indices.step(2).any { isNear(shape[it], shape[it + 1]) }) greens += shape
+                    }
+                }
+                for (number in layers["housenumber"].orEmpty()) for (at in number.parts) {
+                    if (at[0] !in 0f..UNITS - 0.1f || at[1] !in 0f..UNITS - 0.1f) continue
+                    val (x, z) = metres(floatArrayOf(at[0], at[1])).toList()
+                    if (isNear(x, z)) numbers += HouseNumber(number.text("housenumber")?.trim()?.ifEmpty { null } ?: continue, x, z)
+                }
+                val named = mutableListOf<Place>()
+                for (poi in layers["poi"].orEmpty()) {
+                    val at = poi.parts.firstOrNull() ?: continue
+                    if (at[0] !in 0f..UNITS - 0.1f || at[1] !in 0f..UNITS - 0.1f) continue
+                    val (x, z) = metres(floatArrayOf(at[0], at[1])).toList()
+                    val category = listOfNotNull(poi.text("subclass"), poi.text("class")).joinToString("_")
+                    named += PlaceKinds.read(poi.text("name") ?: continue, category, x, z) ?: continue
+                }
+                // The same shop is often there twice, a few metres apart.
+                val more = places[tile]?.let { readPlaces(it, ::metres) }.orEmpty()
+                for (new in named + more) if (isNear(new.x, new.z) && found.none { isSame(it, new) }) found += new
             }
-            return StreetMap(pieces.join(names), buildings, water)
+            return StreetMap(pieces.join(names), buildings, water, greens, rails, found, numbers)
+        }
+
+        private fun isSame(a: Place, b: Place): Boolean {
+            val close = abs(a.x - b.x) < 60f && abs(a.z - b.z) < 60f
+            return close && (a.name.contains(b.name, ignoreCase = true) || b.name.contains(a.name, ignoreCase = true) || a.kind == b.kind && a.kind in ONE_AROUND)
         }
 
         private fun isNear(x: Float, z: Float) = abs(x) < RADIUS && abs(z) < RADIUS

@@ -1,6 +1,7 @@
 package racing.core
 
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,12 +40,21 @@ class CityTest {
             val outline = listOf(x(left), y(j + 0.2), x(left + 0.16), y(j + 0.2), x(left + 0.16), y(j + 0.05), x(left), y(j + 0.05))
             houses += Drawn(outline, closed = true, mapOf("render_height" to (1 + house * 2) * 4, "colour" to "#ff0000"))
         }
+        val shops = mutableListOf<Drawn>()
+        for (i in 0 until size - 1) for (j in 0 until size - 1) {
+            // In the first house of each block, and the number on the second.
+            shops += Drawn(listOf(x(i + 0.15), y(j + 0.12)), closed = false, if ((i + j) % 2 == 0) mapOf("name" to "Pizza $i $j", "class" to "restaurant") else mapOf("name" to "School $i $j", "class" to "school"))
+            shops += Drawn(listOf(x(i + 0.37), y(j + 0.12)), closed = false, mapOf("housenumber" to "${i * 10 + j}"))
+        }
         // Real tiles end a little outside their own square.
         fun seen(d: Drawn) = !d.closed || d.shape.indices.all { d.shape[it] in -64..4160 }
         return TileWriter().apply {
             layer("transportation", streets)
             layer("transportation_name", names)
             layer("building", houses.filter(::seen))
+            val inside = shops.filter { it.shape.all { at -> at in 0..4095 } }
+            layer("poi", inside.filter { "class" in it.tags })
+            layer("housenumber", inside.filter { "housenumber" in it.tags })
         }.toBytes()
     }
 
@@ -95,21 +105,174 @@ class CityTest {
     }
 
     @Test
-    fun nothingStandsWhereKartsDrive() {
+    fun nothingStandsOnTheStreets() {
         val layout = routes.first().layout
         val city = assertNotNull(layout.city)
-        val track = layout.track
+        val town = assertNotNull(layout.track.town)
         assertTrue(city.buildings.size > 30, "Only ${city.buildings.size} buildings")
-        for (i in 0 until track.count) {
-            for (building in city.buildings) assertTrue(distanceTo(building.outline, track.x[i], track.z[i]) >= track.limit(i) + 1.9f, "Building too close at $i")
-            for (prop in layout.props) {
-                if (prop.kind == PropKind.DONUT_ARCH || prop.kind == PropKind.CLOUD) continue
-                val dx = prop.x - track.x[i]
-                val dz = prop.z - track.z[i]
-                val reach = if (prop.kind == PropKind.HILL) prop.scale * Tracks.HILL_RADIUS else 1f
-                assertTrue(sqrt(dx * dx + dz * dz) > track.limit(i) + reach, "${prop.kind} in the way at $i")
+        for (street in town.streets) for (part in 0..10) {
+            val x = street.x1 + (street.x2 - street.x1) * part / 10
+            val z = street.z1 + (street.z2 - street.z1) * part / 10
+            for (building in city.buildings) assertTrue(distanceTo(building.outline, x, z) >= street.halfWidth + 3.3f, "Building on ${street.name}")
+        }
+        for (prop in layout.props) if (prop.kind != PropKind.DONUT_ARCH && prop.kind != PropKind.CLOUD) assertTrue(!town.isStreet(prop.x, prop.z, 1f), "${prop.kind} on a street")
+        for (board in city.boards) if (board.post) assertTrue(!town.isStreet(board.x, board.z, 0.5f), "${board.text} on a street")
+    }
+
+    /** Drives the player's kart to each of these places in turn, by hand. */
+    private fun Race.driveTo(vararg goals: Pair<Float, Float>, seconds: Float = 30f): Boolean {
+        val kart = karts[0]
+        for ((x, z) in goals) {
+            var left = seconds
+            while (true) {
+                val dx = x - kart.x
+                val dz = z - kart.z
+                if (dx * dx + dz * dz < 36f) break
+                inputs[0].set((-wrapAngle(atan2(dx, dz) - kart.yaw) * 2.5f).coerceIn(-1f, 1f), boost = false, honk = false)
+                step()
+                events.clear()
+                left -= Race.STEP
+                if (left < 0f) return false
             }
         }
+        return true
+    }
+
+    private fun alone(): Race {
+        val race = Race(routes.first().layout.track, kartCount = 1, seed = 5)
+        while (race.phase == Phase.COUNTDOWN) race.step()
+        return race
+    }
+
+    @Test
+    fun aWrongTurnLeadsIntoAnotherStreet() {
+        val race = alone()
+        val track = race.track
+        val town = assertNotNull(track.town)
+        // A street that leaves the lap, as seen from somewhere on the lap.
+        val (from, street) = town.streets.filter { !it.onLap && it.name != null }.firstNotNullOf { s ->
+            val i = track.nearest(s.x1, s.z1, -1)
+            val near = sqrt((track.x[i] - s.x1) * (track.x[i] - s.x1) + (track.z[i] - s.z1) * (track.z[i] - s.z1)) < 2f
+            val square = abs((s.x2 - s.x1) * track.dirX[i] + (s.z2 - s.z1) * track.dirZ[i]) < 5f
+            if (near && square && i * track.step in 60f..track.length - 60f) i to s else null
+        }
+        val kart = race.karts[0]
+        KartPhysics.place(kart, track, (from - 15) * track.step, 0f)
+        val before = kart.travelled
+        assertTrue(race.driveTo(street.x1 to street.z1, street.x2 to street.z2, seconds = 15f), "Stuck at ${kart.x}, ${kart.z}")
+        assertTrue(kart.astray && !kart.onGrass)
+        assertEquals(street.name, town.nameAt(kart.x, kart.z, kart.yaw))
+        // It can go back to the lap, and doesn't get closer to the finish on the way.
+        assertTrue(kart.travelled < before + 60f)
+        race.takeBack(kart)
+        race.step()
+        assertTrue(!kart.astray)
+    }
+
+    @Test
+    fun aKartCannotCutCheckpoints() {
+        val race = alone()
+        val track = race.track
+        val town = assertNotNull(track.town)
+        val kart = race.karts[0]
+        assertTrue(town.gates.size >= 5)
+        fun crossLine(metres: Float) {
+            val travelled = kart.travelled
+            val passed = kart.passed
+            KartPhysics.place(kart, track, metres, 0f)
+            KartPhysics.setSpeed(kart, 30f)
+            kart.travelled = travelled
+            kart.passed = passed
+            kart.furthest = travelled
+            repeat(30) { race.step(); race.events.clear() }
+        }
+        crossLine(track.length - 5f)
+        assertEquals(0, kart.passed)
+        // Straight to the third one doesn't count.
+        crossLine(town.gates[3] * track.step - 5f)
+        assertEquals(0, kart.passed)
+        assertTrue(kart.travelled < town.gates[1] * track.step)
+        for (gate in 1 until town.gates.size) crossLine(town.gates[gate] * track.step - 5f)
+        assertEquals(1, race.lapOf(kart))
+        crossLine(track.length - 5f)
+        assertEquals(2, race.lapOf(kart))
+    }
+
+    @Test
+    fun housesStopKarts() {
+        val race = alone()
+        val kart = race.karts[0]
+        val city = assertNotNull(routes.first().layout.city)
+        for (building in city.buildings.take(12)) {
+            val x = (building.outline.indices step 2).map { building.outline[it] }.average().toFloat()
+            val z = (building.outline.indices step 2).map { building.outline[it + 1] }.average().toFloat()
+            KartPhysics.place(kart, race.track, race.track.nearest(x, z, -1) * race.track.step, 0f)
+            race.driveTo(x to z, seconds = 4f)
+            assertTrue(distanceTo(building.outline, kart.x, kart.z) > 1f, "Inside a house")
+        }
+        assertTrue(kart.stats.wallHits > 5)
+    }
+
+    @Test
+    fun aKartFindsItsWayOutBetweenHouses() {
+        // A yard with one way out, to the north.
+        val walls = listOf(floatArrayOf(-12f, -12f, -5f, -12f, -5f, 12f, -12f, 12f), floatArrayOf(5f, -12f, 12f, -12f, 12f, 12f, 5f, 12f), floatArrayOf(-12f, -20f, 12f, -20f, 12f, -12f, -12f, -12f))
+        val town = Town(emptyList(), walls, intArrayOf(0))
+        assertTrue(abs(town.wayOut(0f, -9f, PI_F)) < 0.01f)
+    }
+
+    @Test
+    fun theCameraStaysOutOfShopFronts() {
+        val layout = routes.first().layout
+        val town = assertNotNull(layout.track.town)
+        for (board in assertNotNull(layout.city).boards) if (board.kind == BoardKind.NAME && !board.post) assertTrue(town.isInHouse(board.x + board.faceX * 2f, board.z + board.faceZ * 2f))
+    }
+
+    @Test
+    fun signsSayWhatTheMapKnows() {
+        val city = assertNotNull(routes.first().layout.city)
+        val boards = city.boards.groupBy { it.kind }
+        assertTrue(boards.getValue(BoardKind.STREET).size > 8)
+        assertTrue(boards.getValue(BoardKind.STREET).any { it.text.startsWith("North") } && boards.getValue(BoardKind.STREET).any { it.text.startsWith("East") })
+        assertTrue(boards.getValue(BoardKind.NAME).any { it.text.startsWith("Pizza") && it.place == PlaceKind.FOOD })
+        assertTrue(city.fronts.any { it.icon == "🍕" } && city.fronts.any { it.kind == PlaceKind.SCHOOL && it.isWhole })
+        assertTrue(boards.getValue(BoardKind.HOUSE_NUMBER).isNotEmpty())
+        // A name hangs on the outside of a wall.
+        for (board in boards.getValue(BoardKind.NAME)) if (!board.post) assertTrue(city.buildings.none { isInside(it.outline, board.x + board.faceX * 0.2f, board.z + board.faceZ * 0.2f) }, board.text)
+    }
+
+    @Test
+    fun placesGetTheRightPicture() {
+        fun icon(name: String, category: String) = PlaceKinds.read(name, category, 0f, 0f)?.icon
+        assertEquals("🍕", icon("פיצה טעימה", "restaurant"))
+        assertEquals("🍕", icon("Roma", "pizza_restaurant"))
+        assertEquals("💈", icon("Cut", "barber"))
+        assertEquals("🍺", icon("Joe's", "bar"))
+        assertEquals("🏦", icon("Leumi", "bank_or_credit_union"))
+        assertEquals("💊", icon("Well", "pharmacy_and_drug_store"))
+        assertEquals("🕍", icon("Central", "jewish_place_of_worship"))
+        assertEquals(null, icon("Somebody", "attorney_or_law_firm"))
+        assertEquals(null, icon("Lot", "parking"))
+    }
+
+    @Test
+    fun aTileIsFoundInsideAnArchive() {
+        assertEquals(315795692L, TileArchive.numberOf(14, MapTile(9774, 6649)))
+        assertEquals(76L, TileArchive.numberOf(3, MapTile(5, 2)))
+        val header = ByteArray(127)
+        "PMTiles".encodeToByteArray().copyInto(header)
+        header[7] = 3
+        header[8] = 127; header[16] = 10
+        header[40] = 50; header[56] = 100
+        val archive = TileArchive.read(header)
+        assertEquals(127L, archive.root.offset)
+        // Three entries: number 70, numbers 75 to 77, and a directory from 90 on.
+        val directory = byteArrayOf(3, 70, 5, 15, 1, 3, 0, 20, 30, 40, 1, 0, 8)
+        val tile = assertNotNull(archive.find(directory, 3, MapTile(5, 2)))
+        assertTrue(tile.isTile)
+        assertEquals(120L to 30, tile.part.offset to tile.part.length)
+        assertFailsWith<IllegalArgumentException> { TileArchive.read(ByteArray(200)) }
+        assertEquals(null, archive.find(byteArrayOf(1, 70, 1, 20, 1), 3, MapTile(5, 2)))
     }
 
     @Test
@@ -134,9 +297,10 @@ class CityTest {
     @Test
     fun itKnowsTheStreetAndTheLooksFromTheMap() {
         val city = assertNotNull(routes.first().layout.city)
-        val name = assertNotNull(city.streetAt(0))
+        val track = routes.first().layout.track
+        val name = assertNotNull(assertNotNull(track.town).nameAt(track.x[0], track.z[0], atan2(track.dirX[0], track.dirZ[0])))
         assertTrue(name.startsWith("North") || name.startsWith("East"))
-        assertTrue(city.buildings.all { it.walls[0] > 0.9f && it.walls[1] < 0.01f })
+        assertTrue(city.buildings.all { it.kind != null || it.walls[0] > 0.9f && it.walls[1] < 0.01f })
         assertTrue(city.buildings.any { it.floors == 8 })
     }
 

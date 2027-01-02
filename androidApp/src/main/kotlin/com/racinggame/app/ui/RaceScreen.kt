@@ -126,6 +126,11 @@ private fun Hud(game: RaceGame) {
             Title(ordinal(game.place), 26.sp, Modifier.padding(bottom = 10.dp, start = 2.dp))
         }
         Title("Lap ${game.lap} of ${game.race.laps}", 21.sp, Modifier.align(Alignment.TopStart).padding(top = 70.dp))
+        game.layout.track.town?.let { town ->
+            Title("🏁 ${game.gate} of ${town.gates.size}", 16.sp, Modifier.align(Alignment.TopStart).padding(top = 98.dp))
+            StreetMapView(game, town, Modifier.align(Alignment.TopStart).padding(top = 124.dp).size(112.dp))
+            if (game.lost) WayBack(game, Modifier.align(Alignment.TopCenter).padding(top = 66.dp))
+        }
         ProgressStrip(game, Modifier.align(Alignment.TopCenter))
         if (game.street.isNotEmpty()) PuffyBox(Modifier.align(Alignment.TopCenter).padding(top = 34.dp), Ink.blue, 12.dp, PaddingValues(14.dp, 3.dp)) {
             Words(game.street, 16.sp, colour = Ink.cream)
@@ -135,7 +140,7 @@ private fun Hud(game: RaceGame) {
         Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 66.dp), Ink.yellow)
         if (game.showSteeringHint) {
             PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
-                Words("Slide here to steer. Long turns fill BOOST.\nGift boxes hold melons to fire or grease to drop.\nPUNCH just before a melon hits you to catch it.", 15.sp)
+                Words("Slide here to steer. Long turns fill BOOST.\nGift boxes hold plungers to hold rivals back, or grease to drop.\nPUNCH just before a plunger hits you to catch it.", 15.sp)
             }
         }
         DriveButtons(game, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))

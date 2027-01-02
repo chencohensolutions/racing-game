@@ -67,10 +67,10 @@ internal fun StreetsScreen(game: RaceGame) {
                 StreetNote(
                     when (state) {
                         State.Locating -> "Finding where you are..."
-                        State.Downloading -> "Getting your streets from OpenStreetMap..."
+                        State.Downloading -> "Getting your streets and shops..."
                         State.Building -> "Painting the houses..."
                         is State.Failed -> state.why
-                        else -> "Race on the real streets around you. To get them, the game tells a map server roughly where you are."
+                        else -> "Race on the real streets around you. To get them, the game tells two map servers roughly where you are."
                     },
                 )
                 if (state is State.Idle) ToyButton("Find my streets", Ink.yellow, 26.sp) { if (streets.mayLocate) streets.start() else ask.launch(Streets.PERMISSIONS) }
@@ -92,7 +92,7 @@ private fun Choice(game: RaceGame, state: State.Ready) {
     Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PuffyBox(Modifier, Ink.cream, 24.dp, PaddingValues(12.dp)) { LapMap(state.route, Modifier.size(210.dp)) }
-            Words("OpenFreeMap © OpenMapTiles\nData from OpenStreetMap", 12.sp, colour = Ink.cream)
+            Words("OpenFreeMap © OpenMapTiles\nData from OpenStreetMap\nPlaces: Overture Maps Foundation", 12.sp, colour = Ink.cream)
         }
         Column(Modifier.width(300.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             StreetNote("${state.route.realMetres} metres around\n${state.route.streets.take(3).joinToString(", ").ifEmpty { "your block" }}")

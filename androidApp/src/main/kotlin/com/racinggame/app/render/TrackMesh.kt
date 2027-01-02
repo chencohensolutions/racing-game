@@ -12,7 +12,7 @@ import com.google.android.filament.Scene
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.VertexBuffer.AttributeType
 import com.google.android.filament.VertexBuffer.VertexAttribute
-import racing.core.TrackGeometry
+import racing.core.Mesh
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** Puts the shared road shape on the GPU. */
-internal class TrackMesh(private val engine: Engine, private val scene: Scene, files: AssetManager, shape: TrackGeometry) {
+internal class TrackMesh(private val engine: Engine, private val scene: Scene, files: AssetManager, shape: Mesh) {
     private val material: Material
     private val vertices: VertexBuffer
 
@@ -73,7 +73,7 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
         scene.addEntity(entity)
     }
 
-    private fun pack(shape: TrackGeometry, count: Int): ByteBuffer {
+    private fun pack(shape: Mesh, count: Int): ByteBuffer {
         val out = ByteBuffer.allocateDirect(count * STRIDE).order(ByteOrder.nativeOrder())
         val frame = FloatArray(4)
         for (i in 0 until count) {

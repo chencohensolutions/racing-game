@@ -46,22 +46,22 @@ class WeaponsTest {
     }
 
     @Test
-    fun aMelonHitsTheKartAheadAndIsUsedUp() {
+    fun aPlungerHitsTheKartAheadAndIsUsedUp() {
         val race = race(ahead = 18f, left = 1.5f)
-        race.karts[0].item = Item.MELON
+        race.karts[0].item = Item.PLUNGER
         race.karts[0].itemUses = 1
         race.inputs[0].useItem = true
         race.step()
         race.inputs[0].useItem = false
         assertEquals(Item.NONE, race.karts[0].item)
         repeat(90) { race.step() }
-        assertTrue(EventType.SPLAT in race.types())
+        assertTrue(EventType.STUCK in race.types())
         assertEquals(1, race.karts[0].stats.weaponHits)
-        assertFalse(race.weapons.melons.any { it.active })
+        assertFalse(race.weapons.plungers.any { it.active })
     }
 
-    private fun Race.fireMelon(from: Int) {
-        karts[from].item = Item.MELON
+    private fun Race.firePlunger(from: Int) {
+        karts[from].item = Item.PLUNGER
         karts[from].itemUses = 1
         inputs[from].useItem = true
         step()
@@ -69,30 +69,38 @@ class WeaponsTest {
     }
 
     @Test
-    fun aMelonPushesButNeverSpins() {
+    fun aPlungerHoldsTheVictimBackAndPullsTheOther() {
         for (left in listOf(-1.5f, 0f, 1.5f)) {
-            val race = race(ahead = 18f, left = left)
-            race.fireMelon(0)
-            val victim = race.karts[1]
+            val race = race(ahead = 30f, left = left)
+            val (owner, victim) = race.karts
+            race.firePlunger(0)
             var steps = 0
-            while (EventType.SPLAT !in race.types() && steps++ < 120) race.step()
+            while (EventType.STUCK !in race.types() && steps++ < 120) race.step()
+            assertTrue(victim.isPulled)
+            assertEquals(0, victim.pulledBy)
+            val before = victim.travelled - owner.travelled
             val speed = victim.speed
-            val offset = track.offsetAt(victim.x, victim.z, victim.sample)
-            repeat(40) { race.step() }
+            repeat(45) { race.step() }
+            assertTrue(victim.speed < speed * 0.8f, "Only from $speed to ${victim.speed}")
+            assertTrue(owner.speed > KartRules.TOP_SPEED + 3f, "Pulled at ${owner.speed}")
+            assertTrue(victim.travelled - owner.travelled < before - 6f)
             assertEquals(0, victim.stats.swirls)
-            assertTrue(victim.speed > speed * 0.85f, "slowed from $speed to ${victim.speed}")
-            val moved = abs(track.offsetAt(victim.x, victim.z, victim.sample) - offset)
-            assertTrue(moved > 1f, "moved only $moved")
+            repeat(90) { race.step() }
+            assertTrue(EventType.UNSTUCK in race.types())
+            assertFalse(victim.isPulled)
+            // Free again, and soon as fast as before.
+            repeat(90) { race.step() }
+            assertTrue(victim.speed > KartRules.TOP_SPEED * 0.85f, "Still at ${victim.speed}")
         }
     }
 
     @Test
-    fun aPunchInTimeCatchesTheMelonAndItFliesBack() {
+    fun aPunchInTimeCatchesThePlungerAndItFliesBack() {
         val race = race(ahead = 30f, left = 0f)
         val victim = race.karts[1]
-        race.fireMelon(0)
+        race.firePlunger(0)
         var steps = 0
-        while (!race.weapons.melonComesTo(victim) && steps++ < 200) race.step()
+        while (!race.weapons.plungerComesTo(victim) && steps++ < 200) race.step()
         assertTrue(steps in 5..199, "warned after $steps")
         // A person needs a moment to react.
         repeat(15) { race.step() }
@@ -101,7 +109,7 @@ class WeaponsTest {
         race.inputs[1].punch = false
         repeat(60) { race.step() }
         assertTrue(EventType.CATCH in race.types())
-        assertFalse(EventType.SPLAT in race.types())
+        assertFalse(EventType.STUCK in race.types())
         assertEquals(0, victim.caughtFrom)
 
         race.inputs[1].useItem = true
@@ -109,8 +117,8 @@ class WeaponsTest {
         race.inputs[1].useItem = false
         assertEquals(-1, victim.caughtFrom)
         repeat(120) { race.step() }
-        val splat = (0 until race.events.size).first { race.events.type(it) == EventType.SPLAT }
-        assertEquals(0, race.events.kart(splat), "The thrower is hit by the own melon")
+        val stuck = (0 until race.events.size).first { race.events.type(it) == EventType.STUCK }
+        assertEquals(0, race.events.kart(stuck), "The thrower is hit by the own plunger")
     }
 
     @Test

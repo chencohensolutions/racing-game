@@ -314,11 +314,11 @@ def cupcake():
     save("cupcake")
 
 
-def puff(name="puff", colour=(1, 1, 1)):
+def puff():
     reset()
-    ball((0, 0, 0), 1, colour, detail=7)
-    join(name)
-    save(name)
+    ball((0, 0, 0), 1, (1, 1, 1), detail=7)
+    join("puff")
+    save("puff")
 
 
 def gift_box():
@@ -333,19 +333,22 @@ def gift_box():
     save("gift_box")
 
 
-def melon():
+def plunger():
+    """A toilet plunger that flies with its cup first, and one metre of its rope, that the game stretches."""
     reset()
-    ball((0, 0, 0), (.62, .62, .72), (.03, .3, .05), rot=(0, HALF, 0), detail=16)
-    obj = parts[0]
-    layer = obj.data.color_attributes["Color"]
-    for vertex, item in zip(obj.data.vertices, layer.data):
-        around = math.atan2(vertex.co.z, vertex.co.y)
-        if math.sin(around * 7 + .5 * math.sin(vertex.co.x * 9)) > .25:
-            item.color = (*(.3, .62, .1), 1)
-    eye((-.24, -.5, .22), .17, (.2, -1, .2))
-    eye((.24, -.5, .24), .21, (-.2, -1, .1))
-    join("melon")
-    save("melon")
+    ring((0, -.06, 0), .4, .1, RED, rot=(HALF, 0, 0), around=24, across=8)
+    ball((0, .12, 0), (.47, .3, .47), RED, detail=10)
+    ball((0, .36, 0), (.24, .2, .24), RED, detail=8)
+    can((0, .95, 0), .085, 1.1, CREAM, rot=(HALF, 0, 0), bevel=.03, sides=12)
+    ball((0, 1.5, 0), .13, CREAM, detail=7)
+    eye((-.2, .2, .42), .15, (-.1, -1, .5))
+    eye((.2, .2, .42), .18, (.1, -1, .5))
+    join("plunger")
+    save("plunger")
+    reset()
+    can((0, -.5, 0), .075, 1, CREAM, rot=(HALF, 0, 0), bevel=.01, sides=8)
+    join("rope")
+    save("rope")
 
 
 def puddle():
@@ -389,7 +392,6 @@ ice_cream()
 cupcake()
 puff()
 gift_box()
-melon()
+plunger()
 puddle()
 glove()
-puff("juice", (.95, .04, .06))

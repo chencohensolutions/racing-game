@@ -82,6 +82,7 @@ class Race(
             val lapBefore = lapOf(kart)
             val bonus = 1f + 0.12f * (kart.place - 1)
             KartPhysics.step(kart, input, track, dt, bonus, events)
+            if (track.town != null && kart.lostFor > KartRules.LOST_LONGEST && (!players[k] || kart.finished || isFarAway(kart))) takeBack(kart)
             if (!kart.finished) {
                 if (kart.travelled >= track.length * laps) finish(kart)
                 else if (lapOf(kart) > lapBefore) events.add(EventType.LAP, k)
@@ -94,6 +95,13 @@ class Race(
         if (phase == Phase.RACING && players.any { it } && playersFinished()) phase = Phase.FINISHED
         if (phase == Phase.RACING && allFinished()) phase = Phase.FINISHED
     }
+
+    /** On open streets: puts a lost kart back on the lap. */
+    fun takeBack(kart: Kart) {
+        if (track.town != null && phase != Phase.COUNTDOWN && !kart.isOut) TownDriving.takeBack(kart, track)
+    }
+
+    private fun isFarAway(kart: Kart) = TownDriving.isTooFar(kart, track)
 
     internal fun someoneNear(kart: Kart): Boolean {
         for (other in karts) if (other !== kart && distanceSquared(kart, other) < 49f) return true

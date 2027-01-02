@@ -119,8 +119,35 @@ class Kart(val id: Int) {
     var item = Item.NONE; internal set
     var itemUses = 0; internal set
 
-    /** The kart whose watermelon this one caught and still holds up, or -1. */
+    /** The kart whose plunger this one caught and still holds up, or -1. */
     var caughtFrom = -1; internal set
+
+    /** Seconds that a plunger on a rope still holds this kart back. Below 0 it rests, so nobody gets stuck again and again. */
+    internal var pulled = -Weapons.PULL_REST
+
+    /** The kart at the other end of the rope, when [isPulled]. */
+    var pulledBy = -1; internal set
+    val isPulled: Boolean get() = pulled > 0f
+
+    /** False when the plunger was thrown back to somebody behind, who can't pull anyone forwards. */
+    internal var pullsForward = true
+
+    /** Above 0 while the rope pulls this kart forwards. */
+    internal var pulling = 0f
+
+    // Only for open streets, see [Town]. Races with friends are never there, so these are not sent.
+    /** Number of the last checkpoint it drove through, counting on over all laps. -1 before the start line. */
+    var passed = -1; internal set
+
+    /** Seconds without getting any further, such as on a wrong street. */
+    var lostFor = 0f; internal set
+
+    /** True on a street that isn't part of the lap. */
+    var astray = false; internal set
+
+    /** Height of the ramp under the kart. */
+    var floor = 0f; internal set
+    internal var furthest = -Float.MAX_VALUE
 
     /** Seconds the boxing glove stays out. Starts at [Weapons.PUNCH_SECONDS]. */
     var punchTime = 0f; internal set
@@ -154,6 +181,13 @@ class Kart(val id: Int) {
     internal var greased = -KartRules.GREASE_REST
     internal var honkWait = 0f
     internal var wallWait = 0f
+
+    /** Between houses: how long it has been around [jamX], [jamZ], and then for how long it turns to [wayOut]. */
+    internal var jammed = 0f
+    internal var jamX = 0f
+    internal var jamZ = 0f
+    internal var leaving = 0f
+    internal var wayOut = 0f
     internal var shoved = 0f
     internal var shovedBy = -1
     internal var catchUp = 1f
@@ -198,6 +232,8 @@ class Kart(val id: Int) {
         honkWait = s.float(honkWait)
         wallWait = s.float(wallWait)
         shoved = s.float(shoved)
+        pulled = s.float(pulled)
+        pulling = s.float(pulling)
         catchUp = s.float(catchUp)
         faceTime = s.float(faceTime)
         airTime = s.float(airTime)
@@ -207,6 +243,7 @@ class Kart(val id: Int) {
         finished = s.flag(finished)
         recovering = s.flag(recovering)
         inLoop = s.flag(inLoop)
+        pullsForward = s.flag(pullsForward)
         drift = s.byte(drift)
         outSide = s.byte(outSide)
         place = s.byte(place)
@@ -214,6 +251,7 @@ class Kart(val id: Int) {
         punchSide = s.byte(punchSide)
         caughtFrom = s.byte(caughtFrom)
         shovedBy = s.byte(shovedBy)
+        pulledBy = s.byte(pulledBy)
         sample = s.int(sample)
         outStage = OutStage.entries[s.byte(outStage.ordinal)]
         face = Face.entries[s.byte(face.ordinal)]
@@ -256,6 +294,10 @@ internal object KartRules {
     const val TOP_SPEED = 36f
     const val ACCELERATION = 17f
     const val BOOST_SPEED = 15f
+
+    /** More speed for the one who pulls on a rope, and the share of it that is left for the one with the plunger on. */
+    const val ROPE_SPEED = 10f
+    const val HELD_BACK = 0.6f
     const val BOOST_ACCELERATION = 42f
     const val TURN_RATE = 1.9f
     const val DRIFT_TURN_RATE = 2.5f
@@ -280,6 +322,8 @@ internal object KartRules {
     const val GRAVITY = 24f
 
     /** Share of the speed left on grass. */
+    /** Seconds without getting further, until a computer driver is put back on the lap. Players can ask for it sooner. */
+    const val LOST_LONGEST = 5f
     const val GRASS_SPEED = 0.88f
 
     /** A kart that crosses the edge this soon after a hard shove flies off. */
@@ -294,6 +338,9 @@ internal object KartRules {
 internal object KartPhysics {
     private const val LOOP_SPEED = 8f
     private const val ROAD_HELP = 1.2f
+
+    /** From the middle of a street in a town to the end of its pavement. */
+    private const val PAVEMENT = 11f
     private const val BIG_AIR_SECONDS = 0.65f
 
     fun step(kart: Kart, input: KartInput, track: Track, dt: Float, meterBonus: Float, events: RaceEvents) {
@@ -302,7 +349,7 @@ internal object KartPhysics {
         kart.honkWait = maxOf(0f, kart.honkWait - dt)
         if (kart.isOut) {
             OffRoadRescue.step(kart, input, track, dt)
-            trackProgress(kart, track, dt)
+            trackProgress(kart, track, dt, events)
             return
         }
         kart.steer = approach(kart.steer, input.steer, 7f * dt)
@@ -325,13 +372,14 @@ internal object KartPhysics {
         kart.safe = maxOf(0f, kart.safe - dt)
 
         follow(kart, track)
+        if (track.town != null) TownDriving.climb(kart, track)
         rideHills(kart, track, dt)
         val airTime = kart.airTime
         hop(kart, dt)
         land(kart, airTime, dt, events)
         touchSurface(kart, track, dt)
-        bounceOffWall(kart, track, events)
-        trackProgress(kart, track, dt)
+        if (track.town == null) bounceOffWall(kart, track, events) else TownDriving.bounceOffHouses(kart, track.town, dt, events)
+        trackProgress(kart, track, dt, events)
     }
 
     /** Places a kart and forgets all movement. [distance] may be negative, which is behind the start line. */
@@ -348,6 +396,13 @@ internal object KartPhysics {
         setSpeed(kart, 0f)
         val along = track.distanceAt(kart.x, kart.z, i)
         kart.travelled = if (distance < 0f) along - track.length else along
+        kart.passed = -1
+        kart.furthest = kart.travelled
+        kart.lostFor = 0f
+        kart.jammed = 0f
+        kart.leaving = 0f
+        kart.astray = false
+        kart.floor = track.rampAt(kart.x, kart.z, i)
     }
 
     /** Makes a kart drive straight ahead. */
@@ -381,13 +436,14 @@ internal object KartPhysics {
                 ahead *= before / after
                 sideways *= before / after
             }
-            val fast = kart.boosting || kart.burst > 0f
-            var target = kart.topSpeed * kart.catchUp * (1f - 0.1f * abs(kart.steer)) + if (fast) KartRules.BOOST_SPEED else 0f
+            val fast = kart.boosting || kart.burst > 0f || kart.pulling > 0f
+            var target = kart.topSpeed * kart.catchUp * (1f - 0.1f * abs(kart.steer)) + if (kart.boosting || kart.burst > 0f) KartRules.BOOST_SPEED else if (kart.pulling > 0f) KartRules.ROPE_SPEED else 0f
+            if (kart.isPulled) target *= KartRules.HELD_BACK
             if (kart.inLoop) target += LOOP_SPEED
             target *= 1f - 0.45f * kart.slope
             if (kart.onGrass) target *= KartRules.GRASS_SPEED
             if (kart.recovering) target *= 0.5f
-            ahead = approach(ahead, target, (if (fast) KartRules.BOOST_ACCELERATION else KartRules.ACCELERATION) * dt)
+            ahead = approach(ahead, target, (if (fast || kart.isPulled) KartRules.BOOST_ACCELERATION else KartRules.ACCELERATION) * dt)
         }
         kart.speed = ahead
         kart.vx = s * ahead + c * sideways
@@ -413,6 +469,7 @@ internal object KartPhysics {
     }
 
     fun follow(kart: Kart, track: Track) {
+        track.town?.let { return TownDriving.follow(kart, track, it) }
         kart.sample = track.nearest(kart.x, kart.z, kart.sample)
         kart.roadYaw = atan2(track.dirX[kart.sample], track.dirZ[kart.sample])
     }
@@ -428,7 +485,7 @@ internal object KartPhysics {
 
     /** The road falls away under a fast kart after a ramp, and then the kart flies. */
     private fun rideHills(kart: Kart, track: Track, dt: Float) {
-        val slope = track.slopeAt(kart.x, kart.z, kart.sample)
+        val slope = if (track.town != null && kart.floor == 0f) 0f else track.slopeAt(kart.x, kart.z, kart.sample)
         val along = kart.vx * track.dirX[kart.sample] + kart.vz * track.dirZ[kart.sample]
         if (!kart.isOut) kart.riseSpeed -= (slope - kart.slope) * along
         kart.slope = slope
@@ -451,6 +508,13 @@ internal object KartPhysics {
 
     private fun touchSurface(kart: Kart, track: Track, dt: Float) {
         val side = abs(track.offsetAt(kart.x, kart.z, kart.sample))
+        if (track.town != null) {
+            // Pavements are as good as the road. Behind them it gets bumpy.
+            val onRoad = track.town.isStreet(kart.x, kart.z, 0f)
+            kart.onGrass = !onRoad && side > PAVEMENT && !track.town.isStreet(kart.x, kart.z, PAVEMENT - track.halfWidth)
+            kart.ground = approach(kart.ground, if (onRoad || side < track.halfWidth && !kart.astray) Track.ROAD_HEIGHT else if (kart.onGrass) CityGround.FIELD_Y else 0f, 1.5f * dt)
+            return
+        }
         kart.onGrass = side > track.halfWidth + Track.KERB_WIDTH
         val surface = when {
             kart.onGrass -> 0f
@@ -462,7 +526,7 @@ internal object KartPhysics {
 
     /** True when a shoved kart has crossed the edge of the road. */
     fun isOverTheEdge(kart: Kart, track: Track): Boolean =
-        kart.shoved > 0f && !kart.isOut && track.isOpen(kart.sample) && abs(track.offsetAt(kart.x, kart.z, kart.sample)) > track.halfWidth + 0.4f
+        kart.shoved > 0f && !kart.isOut && track.isOpen(kart.sample) && !kart.astray && kart.floor == 0f && abs(track.offsetAt(kart.x, kart.z, kart.sample)) > track.halfWidth + 0.4f
 
     private fun updateDrift(kart: Kart, steer: Float, dt: Float, events: RaceEvents) {
         if (kart.drift == 0) {
@@ -545,7 +609,8 @@ internal object KartPhysics {
         events.add(EventType.WALL_HIT, kart.id)
     }
 
-    private fun trackProgress(kart: Kart, track: Track, dt: Float) {
+    private fun trackProgress(kart: Kart, track: Track, dt: Float, events: RaceEvents) {
+        track.town?.let { return TownDriving.progress(kart, track, it, dt, events) }
         val lap = track.length
         val position = track.distanceAt(kart.x, kart.z, kart.sample)
         // Same place on the loop as before, give or take less than half a lap.

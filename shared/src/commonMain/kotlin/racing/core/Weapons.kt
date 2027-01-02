@@ -8,7 +8,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** What a gift box can hold. */
-enum class Item(val uses: Int) { NONE(0), MELON(3), GREASE(2) }
+enum class Item(val uses: Int) { NONE(0), PLUNGER(2), GREASE(2) }
 
 /** A gift box on the road. After somebody takes it, a new one appears in the same place a little later. */
 class GiftBox(val x: Float, val z: Float, val sample: Int) {
@@ -16,8 +16,8 @@ class GiftBox(val x: Float, val z: Float, val sample: Int) {
     val isThere: Boolean get() = wait <= 0f
 }
 
-/** A watermelon rolling along the road. */
-class Melon {
+/** A toilet plunger on a rope, flying to somebody's kart. */
+class Plunger {
     var active = false; internal set
     var x = 0f; internal set
     var z = 0f; internal set
@@ -26,9 +26,9 @@ class Melon {
     /** Seconds since it was fired. */
     var age = 0f; internal set
     internal var speed = 0f
-    internal var owner = -1
+    var owner = -1; internal set
 
-    /** Rolls against the race, back to somebody behind. */
+    /** Flies against the race, back to somebody behind. */
     internal var backwards = false
     var sample = 0; internal set
 
@@ -66,13 +66,13 @@ class Puddle {
     }
 }
 
-/** Gift boxes, watermelons, grease and boxing gloves. Everything has a fixed number of places, so a race creates no garbage. */
+/** Gift boxes, plungers, grease and boxing gloves. Everything has a fixed number of places, so a race creates no garbage. */
 class Weapons internal constructor(private val race: Race, seed: Int) {
     val boxes: List<GiftBox>
-    val melons: List<Melon> = List(16) { Melon() }
+    val plungers: List<Plunger> = List(16) { Plunger() }
     val puddles: List<Puddle> = List(20) { Puddle() }
     private val random = GameRandom(seed * 17 + 5)
-    private var nextMelon = 0
+    private var nextPlunger = 0
     private var nextPuddle = 0
 
     init {
@@ -89,14 +89,14 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
 
     internal fun sync(s: StateStream) {
         random.sync(s)
-        nextMelon = s.byte(nextMelon)
+        nextPlunger = s.byte(nextPlunger)
         nextPuddle = s.byte(nextPuddle)
         for (box in boxes) {
             // Most boxes are there, so one byte is enough for them.
             val gone = s.flag(!box.isThere)
             box.wait = if (gone) s.float(box.wait) else 0f
         }
-        for (melon in melons) melon.sync(s)
+        for (plunger in plungers) plunger.sync(s)
         for (puddle in puddles) puddle.sync(s)
     }
 
@@ -111,7 +111,8 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
             pickUp(kart)
         }
         for (box in boxes) if (!box.isThere) box.wait -= dt
-        for (melon in melons) if (melon.active) roll(melon, dt)
+        for (plunger in plungers) if (plunger.active) fly(plunger, dt)
+        for (kart in race.karts) pull(kart, dt)
         for (puddle in puddles) if (puddle.active) wait(puddle, dt)
     }
 
@@ -162,7 +163,7 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         }
         if (kart.itemUses <= 0) return
         when (kart.item) {
-            Item.MELON -> fire(kart, backwards = false)
+            Item.PLUNGER -> fire(kart, backwards = false)
             Item.GREASE -> drop(kart)
             Item.NONE -> return
         }
@@ -170,17 +171,17 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
     }
 
     private fun fire(kart: Kart, backwards: Boolean) {
-        val melon = melons[nextMelon]
-        nextMelon = (nextMelon + 1) % melons.size
-        melon.active = true
-        melon.age = 0f
-        melon.owner = kart.id
-        melon.backwards = backwards
-        melon.yaw = if (backwards) wrapAngle(kart.yaw + PI.toFloat()) else kart.yaw
-        melon.speed = if (backwards) BACK_SPEED else maxOf(kart.speed, 20f) + MELON_SPEED
-        melon.x = kart.x + sin(melon.yaw) * 2.6f
-        melon.z = kart.z + cos(melon.yaw) * 2.6f
-        melon.sample = kart.sample
+        val plunger = plungers[nextPlunger]
+        nextPlunger = (nextPlunger + 1) % plungers.size
+        plunger.active = true
+        plunger.age = 0f
+        plunger.owner = kart.id
+        plunger.backwards = backwards
+        plunger.yaw = if (backwards) wrapAngle(kart.yaw + PI.toFloat()) else kart.yaw
+        plunger.speed = if (backwards) BACK_SPEED else maxOf(kart.speed, 20f) + PLUNGER_SPEED
+        plunger.x = kart.x + sin(plunger.yaw) * 2.6f
+        plunger.z = kart.z + cos(plunger.yaw) * 2.6f
+        plunger.sample = kart.sample
         race.events.add(EventType.FIRE, kart.id)
     }
 
@@ -201,85 +202,117 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         for (box in boxes) {
             if (!box.isThere || distanceSquared(kart, box.x, box.z) > BOX_REACH * BOX_REACH) continue
             box.wait = BOX_RETURNS_AFTER
-            // Leaders get more grease, and karts at the back more watermelons.
+            // Leaders get more grease, and karts at the back more plungers.
             val back = (kart.place - 1f) / maxOf(1, race.karts.size - 1)
-            kart.item = if (random.next() < 0.35f + 0.4f * back) Item.MELON else Item.GREASE
+            kart.item = if (random.next() < 0.35f + 0.4f * back) Item.PLUNGER else Item.GREASE
             kart.itemUses = kart.item.uses
             race.events.add(EventType.PICK_UP, kart.id)
             return
         }
     }
 
-    private fun roll(melon: Melon, dt: Float) {
-        val track = race.track
-        melon.age += dt
-        if (melon.age > MELON_SECONDS) {
-            melon.active = false
+    /** A plunger on a kart holds it back, and its rope pulls the one who fired it forwards. */
+    private fun pull(kart: Kart, dt: Float) {
+        kart.pulling = maxOf(0f, kart.pulling - dt)
+        if (kart.pulled <= 0f) {
+            kart.pulled = maxOf(-PULL_REST, kart.pulled - dt)
             return
         }
-        melon.sample = track.nearest(melon.x, melon.z, melon.sample)
-        melon.yaw = wrapAngle(melon.yaw + wrapAngle(melonAim(melon) - melon.yaw) * minOf(1f, 7f * dt))
-        melon.x += sin(melon.yaw) * melon.speed * dt
-        melon.z += cos(melon.yaw) * melon.speed * dt
+        kart.pulled -= dt
+        val owner = race.karts[kart.pulledBy]
+        val far = distanceSquared(kart, owner.x, owner.z)
+        val isBehind = owner.travelled < kart.travelled
+        // It pops off when the other one has caught up, or is gone.
+        val arrived = kart.pullsForward && (!isBehind || far < ROPE_SHORTEST * ROPE_SHORTEST)
+        if (kart.pulled <= 0f || arrived || far > ROPE_LONGEST * ROPE_LONGEST || kart.isOut || owner.isOut || kart.safe > 0f) {
+            kart.pulled = 0f
+            race.events.add(EventType.UNSTUCK, kart.id)
+        } else if (kart.pullsForward) owner.pulling = 0.1f
+    }
+
+    private fun fly(plunger: Plunger, dt: Float) {
+        val track = race.track
+        plunger.age += dt
+        if (plunger.age > PLUNGER_SECONDS) {
+            plunger.active = false
+            return
+        }
+        plunger.sample = track.nearest(plunger.x, plunger.z, plunger.sample)
+        plunger.yaw = wrapAngle(plunger.yaw + wrapAngle(plungerAim(plunger) - plunger.yaw) * minOf(1f, 7f * dt))
+        plunger.x += sin(plunger.yaw) * plunger.speed * dt
+        plunger.z += cos(plunger.yaw) * plunger.speed * dt
+        if (track.town?.hitsWall(plunger.x, plunger.z, PLUNGER_SIZE) == true) {
+            plunger.active = false
+            return
+        }
         for (kart in race.karts) {
-            if (!canBeHit(kart) || (kart.id == melon.owner && melon.age < 1f)) continue
-            val catching = kart.punchWait > PUNCH_COOLDOWN - CATCH_SECONDS && kart.caughtFrom < 0 && kart.id != melon.owner
-            val reach = if (catching) CATCH_REACH else MELON_REACH
-            if (distanceSquared(kart, melon.x, melon.z) > reach * reach) continue
-            melon.active = false
-            val side = if (besideNose(kart, melon.x, melon.z) > 0f) 1f else -1f
+            if (!canBeHit(kart) || kart.id == plunger.owner || kart.pulled > -PULL_REST) continue
+            val catching = kart.punchWait > PUNCH_COOLDOWN - CATCH_SECONDS && kart.caughtFrom < 0
+            val reach = if (catching) CATCH_REACH else PLUNGER_REACH
+            if (distanceSquared(kart, plunger.x, plunger.z) > reach * reach) continue
+            plunger.active = false
+            val side = if (besideNose(kart, plunger.x, plunger.z) > 0f) 1f else -1f
             if (catching) {
-                kart.caughtFrom = melon.owner
+                kart.caughtFrom = plunger.owner
                 kart.punchSide = side.toInt()
                 kart.show(Face.SMUG, 1.5f)
                 race.events.add(EventType.CATCH, kart.id)
                 return
             }
-            // A push to the other side and a small hop. It never spins the kart.
-            kart.vx = kart.vx * MELON_KEEPS - cos(kart.yaw) * side * MELON_PUSH
-            kart.vz = kart.vz * MELON_KEEPS + sin(kart.yaw) * side * MELON_PUSH
-            if (kart.height <= 0.1f) kart.riseSpeed = 3f
-            kart.show(Face.SHOCKED, 0.8f)
-            markShoved(kart, race.karts[melon.owner])
-            if (kart.id != melon.owner) race.karts[melon.owner].stats.weaponHits++
-            race.events.add(EventType.SPLAT, kart.id)
+            kart.pulled = PULL_SECONDS
+            kart.pulledBy = plunger.owner
+            kart.pullsForward = !plunger.backwards
+            if (kart.height <= 0.1f) kart.riseSpeed = 2f
+            kart.show(Face.SHOCKED, PULL_SECONDS)
+            race.karts[plunger.owner].show(Face.SMUG, PULL_SECONDS)
+            race.karts[plunger.owner].stats.weaponHits++
+            race.events.add(EventType.STUCK, kart.id)
             return
         }
     }
 
-    /** True while a watermelon rolls towards [kart] and is almost there, so a punch now can catch it. */
-    fun melonComesTo(kart: Kart): Boolean {
-        if (kart.caughtFrom >= 0 || !canBeHit(kart)) return false
-        return melons.any { melon ->
-            if (!melon.active || melon.owner == kart.id) return@any false
-            val dx = kart.x - melon.x
-            val dz = kart.z - melon.z
-            val ahead = dx * sin(melon.yaw) + dz * cos(melon.yaw)
-            val beside = abs(dx * cos(melon.yaw) - dz * sin(melon.yaw))
-            ahead > 0f && beside < 3f && ahead < WARN_SECONDS * (melon.speed - kart.speed * cos(melon.yaw - kart.yaw))
+    /** True while a plunger flies towards [kart] and is almost there, so a punch now can catch it. */
+    fun plungerComesTo(kart: Kart): Boolean {
+        if (kart.caughtFrom >= 0 || kart.pulled > -PULL_REST || !canBeHit(kart)) return false
+        return plungers.any { plunger ->
+            if (!plunger.active || plunger.owner == kart.id) return@any false
+            val dx = kart.x - plunger.x
+            val dz = kart.z - plunger.z
+            val ahead = dx * sin(plunger.yaw) + dz * cos(plunger.yaw)
+            val beside = abs(dx * cos(plunger.yaw) - dz * sin(plunger.yaw))
+            ahead > 0f && beside < 3f && ahead < WARN_SECONDS * (plunger.speed - kart.speed * cos(plunger.yaw - kart.yaw))
         }
     }
 
     /** Follows the bends of the road, and leans towards a kart close in front. */
-    private fun melonAim(melon: Melon): Float {
+    private fun plungerAim(plunger: Plunger): Float {
         val track = race.track
-        val ahead = track.wrap(melon.sample + if (melon.backwards) -5 else 5)
-        val offset = track.offsetAt(melon.x, melon.z, melon.sample).coerceIn(-track.halfWidth * 0.9f, track.halfWidth * 0.9f)
+        val ahead = track.wrap(plunger.sample + if (plunger.backwards) -5 else 5)
+        val beside = track.offsetAt(plunger.x, plunger.z, plunger.sample)
+        val offset = beside.coerceIn(-track.halfWidth * 0.9f, track.halfWidth * 0.9f)
         var goalX = track.x[ahead] + track.dirZ[ahead] * offset
         var goalZ = track.z[ahead] - track.dirX[ahead] * offset
-        var nearest = MELON_SIGHT * MELON_SIGHT
+        if (track.town != null) {
+            // Fired into a side street, it flies straight on.
+            val away = wrapAngle(kotlin.math.atan2(goalX - plunger.x, goalZ - plunger.z) - plunger.yaw)
+            if (abs(beside) > track.halfWidth * 1.6f || abs(away) > 1f) {
+                goalX = plunger.x + sin(plunger.yaw) * 10f
+                goalZ = plunger.z + cos(plunger.yaw) * 10f
+            }
+        }
+        var nearest = PLUNGER_SIGHT * PLUNGER_SIGHT
         for (kart in race.karts) {
-            if (kart.id == melon.owner || !canBeHit(kart)) continue
-            val dx = kart.x - melon.x
-            val dz = kart.z - melon.z
+            if (kart.id == plunger.owner || !canBeHit(kart)) continue
+            val dx = kart.x - plunger.x
+            val dz = kart.z - plunger.z
             val d2 = dx * dx + dz * dz
-            val inFront = dx * sin(melon.yaw) + dz * cos(melon.yaw)
+            val inFront = dx * sin(plunger.yaw) + dz * cos(plunger.yaw)
             if (d2 > nearest || inFront < 0.8f * sqrt(d2)) continue
             nearest = d2
             goalX = kart.x
             goalZ = kart.z
         }
-        return kotlin.math.atan2(goalX - melon.x, goalZ - melon.z)
+        return kotlin.math.atan2(goalX - plunger.x, goalZ - plunger.z)
     }
 
     private fun wait(puddle: Puddle, dt: Float) {
@@ -323,18 +356,23 @@ class Weapons internal constructor(private val race: Race, seed: Int) {
         private const val BOX_ROW_EVERY = 150f
         private const val BOX_REACH = 2.1f
         private const val BOX_RETURNS_AFTER = 4f
-        private const val MELON_SPEED = 26f
-        private const val MELON_SECONDS = 3f
-        private const val MELON_REACH = 2f
-        private const val MELON_KEEPS = 0.94f
-        private const val MELON_PUSH = 8f
+        private const val PLUNGER_SPEED = 26f
+        private const val PLUNGER_SECONDS = 2.2f
+        private const val PLUNGER_REACH = 2f
+        private const val PULL_SECONDS = 2f
+
+        /** Seconds after a plunger came off in which no other one sticks. */
+        internal const val PULL_REST = 1.5f
+        private const val ROPE_SHORTEST = 4.5f
+        private const val ROPE_LONGEST = 75f
         private const val CATCH_REACH = 4f
         private const val WARN_SECONDS = 0.85f
 
-        /** A punch catches a watermelon that arrives this soon after it. */
+        /** A punch catches a plunger that arrives this soon after it. */
         private const val CATCH_SECONDS = 0.9f
         private const val BACK_SPEED = 20f
-        private const val MELON_SIGHT = 22f
+        private const val PLUNGER_SIZE = 0.6f
+        private const val PLUNGER_SIGHT = 22f
         private const val PUDDLE_REACH = 2.3f
         private val BOX_OFFSETS = floatArrayOf(-0.66f, -0.22f, 0.22f, 0.66f).toList()
 
