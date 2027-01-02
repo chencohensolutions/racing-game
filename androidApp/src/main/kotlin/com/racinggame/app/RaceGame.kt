@@ -236,7 +236,7 @@ class RaceGame(context: Context) {
                     showBanner(if (race.lapOf(playerKart) == race.laps) "Last lap!" else "Lap ${race.lapOf(playerKart)}", 1.5f)
                 }
                 EventType.CHECKPOINT -> if (kart == player && banner.isEmpty()) showBanner("Checkpoint!", 0.7f)
-                EventType.SIGN_BROKEN -> if (kart == player && banner.isEmpty()) showBanner("Smash!", 0.6f)
+                EventType.SIGN_BROKEN -> if (kart == player && banner.isEmpty() && !lost) showBanner("Smash!", 0.6f)
                 EventType.HONK -> if (kart == player && banner.isEmpty()) showBanner("HONK!", 0.6f)
                 EventType.KNOCKOUT -> if (kart == player) showBanner("Bye, ${Racers.all[events.kart(i + 1)].name}!", 1.4f)
                 EventType.BIG_AIR -> if (kart == player) showBanner("Big air!", 0.9f)

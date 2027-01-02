@@ -87,6 +87,8 @@ def box(at, size, colour, rot=(0, 0, 0), bevel=.15, steps=4):
 
 
 def add_bevel(width, steps):
+    if width <= 0:
+        return
     modifier = bpy.context.object.modifiers.new("bevel", "BEVEL")
     modifier.width = width
     modifier.segments = steps
@@ -472,13 +474,14 @@ def bubble():
 
 def sign(left):
     # A board on two posts, as a fence around the outside of a turn. Three arrows on its front (-Y) show the way.
+    # A town has up to 160 of them, so it is made of few triangles.
     way = -1 if left else 1
     for x in (-1.1, 1.1):
-        can((x, .03, .6), .07, 1.2, WHITE, bevel=.02, sides=8)
-    box((0, 0, 1.62), (1.5, .05, .48), YELLOW, bevel=.04, steps=2)
+        can((x, .03, .6), .07, 1.2, WHITE, bevel=0, sides=6)
+    box((0, 0, 1.62), (1.5, .05, .48), YELLOW, bevel=.04, steps=1)
     for middle in (-.85, 0, .85):
         for up in (-1, 1):
-            box((middle + way * .04, -.06, 1.62 + up * .18), (.3, .025, .075), TYRE, rot=(0, way * up * math.pi / 4, 0), bevel=.01, steps=1)
+            box((middle + way * .04, -.06, 1.62 + up * .18), (.3, .025, .075), TYRE, rot=(0, way * up * math.pi / 4, 0), bevel=0, steps=1)
 
 
 def line():

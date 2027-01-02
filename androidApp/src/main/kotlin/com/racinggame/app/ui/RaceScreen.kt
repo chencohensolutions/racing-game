@@ -138,7 +138,8 @@ private fun Hud(game: RaceGame) {
         }
         Mirror(game, Modifier.align(Alignment.TopEnd).padding(top = 60.dp, end = 4.dp))
         ToyButton("II", Ink.cream, 20.sp, Modifier.align(Alignment.TopEnd), onClick = game::pause)
-        Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 66.dp), Ink.yellow)
+        // A lost driver reads "Wrong way!" in the same place, and a banner on top of it makes both unreadable.
+        if (!game.lost) Title(game.banner, 50.sp, Modifier.align(Alignment.TopCenter).padding(top = 66.dp), Ink.yellow)
         if (game.showSteeringHint && !game.fighting) {
             PuffyBox(Modifier.align(Alignment.BottomStart).padding(bottom = 20.dp), Ink.cream, 24.dp, PaddingValues(16.dp, 10.dp)) {
                 Words("Slide here to steer. Long turns fill BOOST, BRAKE stops.\nDrive through a bubble to take its gift. Tap a gift to use it.\nPUNCH just before a plunger hits you to pin it on the road.\nSide by side with a rival, the drivers fight: tap SLAP fast.", 15.sp)

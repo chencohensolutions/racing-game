@@ -10,8 +10,8 @@ import racing.core.Track
  * kart drove, tumbles, lies on the ground for a moment and is gone, until a new one pops up in its place.
  */
 internal class SignsView(private val ground: Ground, models: Models, signs: Signs) {
-    private val left = models.loadMany("sign_left", maxOf(1, signs.all.count { it.pointsLeft }), shadows = true).map { it.root }
-    private val right = models.loadMany("sign_right", maxOf(1, signs.all.count { !it.pointsLeft }), shadows = true).map { it.root }
+    private val left = models.loadMany("sign_left", maxOf(1, signs.all.count { it.pointsLeft }), shadows = true, inMirror = false).map { it.root }
+    private val right = models.loadMany("sign_right", maxOf(1, signs.all.count { !it.pointsLeft }), shadows = true, inMirror = false).map { it.root }
 
     /** Which model each sign is, and how much of its full size it has: a new one grows out of the ground. */
     private val roots = run {
@@ -20,6 +20,9 @@ internal class SignsView(private val ground: Ground, models: Models, signs: Sign
         signs.all.map { if (it.pointsLeft) left[lefts++] else right[rights++] }
     }
     private val size = FloatArray(signs.all.size) { 1f }
+
+    /** What was last done with each sign's model, so that the many boards that just stand there cost nothing. */
+    private val shown = ByteArray(signs.all.size) { MOVING }
     private val matrix = Transform()
 
     init {
@@ -27,22 +30,36 @@ internal class SignsView(private val ground: Ground, models: Models, signs: Sign
         for (root in left + right) ground.hide(root)
     }
 
-    fun update(signs: Signs, seconds: Float) {
+    fun update(signs: Signs, seconds: Float, cameraX: Float, cameraZ: Float) {
         // A later race on the same streets has the same signs. Anything else is left alone.
         if (signs.all.size != roots.size) return
         for ((k, sign) in signs.all.withIndex()) {
             val root = roots[k]
+            val dx = sign.x - cameraX
+            val dz = sign.z - cameraZ
+            // Far boards are too small to read, and each one would be drawn again for the shadows.
+            if (dx * dx + dz * dz > FAR * FAR) {
+                if (shown[k] != HIDDEN) ground.hide(root)
+                shown[k] = HIDDEN
+                size[k] = if (sign.stands) 1f else 0.05f
+                continue
+            }
             if (sign.stands) {
+                if (shown[k] == STANDS) continue
                 size[k] += (1f - size[k]) * (1f - exp(-9f * seconds))
+                if (size[k] > 0.995f) size[k] = 1f
                 ground.place(root, matrix.set(sign.x, GROUND, sign.z, yaw = sign.yaw, scaleX = size[k]), sign.sample)
+                shown[k] = if (size[k] == 1f) STANDS else MOVING
                 continue
             }
             size[k] = 0.05f
             val t = sign.broken
             if (t > GONE) {
-                ground.hide(root)
+                if (shown[k] != HIDDEN) ground.hide(root)
+                shown[k] = HIDDEN
                 continue
             }
+            shown[k] = MOVING
             // Thrown ahead and up, it turns over and over, lands flat and slides to a stop.
             val air = minOf(t, LANDS)
             val slide = if (t > LANDS) (1f - exp(-(t - LANDS) * 4f)) / 4f else 0f
@@ -57,6 +74,13 @@ internal class SignsView(private val ground: Ground, models: Models, signs: Sign
 
     private companion object {
         const val GROUND = Track.ROAD_HEIGHT
+
+        /** Boards further than this from the camera are not drawn, in metres. */
+        const val FAR = 170f
+
+        const val MOVING: Byte = 0
+        const val STANDS: Byte = 1
+        const val HIDDEN: Byte = 2
 
         /** Seconds until a broken sign lands, and until it is gone. */
         const val LANDS = 0.7f
