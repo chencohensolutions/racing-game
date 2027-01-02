@@ -1,16 +1,20 @@
-# Publishes the signed APK as a GitHub release, the way push-to-talk-kmp does.
+# Publishes the game: the signed APK as a GitHub release, and the Google Play version to Play's internal testing. The
+# same way as push-to-talk-kmp.
 #
-# Runs on every push to main, or by hand from the Actions tab. The version is the one in androidApp/build.gradle.kts, or
+# Runs when something is merged into the `release` branch, or by hand from the Actions tab. The version is the one in androidApp/build.gradle.kts, or
 # the one after the latest release when that is higher, so each push gets its own. The notes are typed by hand, or else
 # the description of the merged pull request.
 #
 # The key comes from the secret RACING_KEYSTORE_BASE64 (the keystore file, base64), never from git. Without it the run
 # stops, because an APK signed with another key can't update the installed game.
+#
+# Google Play needs three more secrets: PLAY_UPLOAD_KEYSTORE_BASE64 and PLAY_UPLOAD_PASSWORD (the upload key), and
+# PLAY_SERVICE_ACCOUNT_JSON (the account that may release to testing). Without them only the GitHub release is made.
 name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [release]
   workflow_dispatch:
     inputs:
       notes:
@@ -87,11 +91,27 @@ jobs:
           export RACING_KEYSTORE="$RUNNER_TEMP/racing.keystore"
           trap 'rm -f "$RACING_KEYSTORE"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 -di > "$RACING_KEYSTORE"
-          ./gradlew :androidApp:assembleRelease -PversionName="${{ steps.v.outputs.version }}"
+          ./gradlew :androidApp:assembleGithubRelease -PversionName="${{ steps.v.outputs.version }}"
+
+      - name: Build the Google Play version
+        id: play
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$PLAY_UPLOAD_PASSWORD" ]; then
+            echo "::notice::No Google Play upload key in the secrets, so this is only a GitHub release."
+            exit 0
+          fi
+          export PLAY_UPLOAD_KEYSTORE="$RUNNER_TEMP/play-upload.keystore"
+          trap 'rm -f "$PLAY_UPLOAD_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -di > "$PLAY_UPLOAD_KEYSTORE"
+          ./gradlew :androidApp:bundlePlayRelease -PversionName="${{ steps.v.outputs.version }}"
+          echo "aab=androidApp/build/outputs/bundle/playRelease/androidApp-play-release.aab" >> "$GITHUB_OUTPUT"
 
       - name: Check the signature
         run: |
-          apk=androidApp/build/outputs/apk/release/androidApp-release.apk
+          apk=androidApp/build/outputs/apk/github/release/androidApp-github-release.apk
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
           grep -q "certificate SHA-256 digest: $CERTIFICATE" "$RUNNER_TEMP/certs.txt" || {
@@ -109,3 +129,15 @@ jobs:
         run: |
           gh release create "v${{ steps.v.outputs.version }}" out/* --target "$GITHUB_SHA" --latest \
             --title "Racing game ${{ steps.v.outputs.version }}" --notes-file "$RUNNER_TEMP/notes.md"
+
+      # Last, so a refusal by Google Play doesn't hold back the GitHub release.
+      - name: Upload to Google Play's internal testing
+        if: steps.play.outputs.aab != ''
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::notice::No PLAY_SERVICE_ACCOUNT_JSON secret, so nothing went to Google Play."
+            exit 0
+          fi
+          tools/play/upload.sh "${{ steps.play.outputs.aab }}" "${{ steps.v.outputs.version }}" "$RUNNER_TEMP/notes.md"

@@ -13,8 +13,8 @@ import racing.core.Track
 import kotlin.random.Random
 
 /** Getting a few phones into one race. Holds what the friends screens show. */
-class Friends internal constructor(context: Context, private val track: Track) {
-    enum class Step { CHOOSE, HOSTING, SEARCHING, JOINING, JOINED }
+class Friends internal constructor(context: Context, private val track: Track, val hosting: Hosting) {
+    enum class Step { CHOOSE, UNLOCK, HOSTING, SEARCHING, JOINING, JOINED }
 
     class FoundRoom(val name: String, internal val phone: Any)
 
@@ -36,7 +36,15 @@ class Friends internal constructor(context: Context, private val track: Track) {
     /** For the line with the frame rate. */
     val connection: String get() = phones.speed
 
+    /** Shows what hosting costs. Joining is free. */
+    fun offerHosting() {
+        close()
+        step = Step.UNLOCK
+        hosting.refresh()
+    }
+
     fun host() {
+        if (!hosting.isUnlocked) return offerHosting()
         close()
         roomName = "${FUNNY.random()} ${FOOD.random()}"
         room = HostRoom(track, Random.nextInt(1, 1_000_000))

@@ -19,3 +19,7 @@ The full licence texts follow.
 Google Play services Nearby
 Finds and connects phones close by. Copyright Google LLC.
 Used under the Android Software Development Kit License: https://developer.android.com/studio/terms.html
+
+Google Play Billing Library (only in the version from Google Play)
+Takes the payment for hosting. Copyright Google LLC.
+Used under the Android Software Development Kit License: https://developer.android.com/studio/terms.html

@@ -1,4 +1,5 @@
 [versions]
+play-billing = "9.2.1"
 play-services-nearby = "19.5.1"
 agp = "9.5.2"
 kotlin = "2.4.21"
@@ -7,6 +8,7 @@ composeBom = "2026.09.00"
 activityCompose = "1.13.1"
 
 [libraries]
+play-billing = { module = "com.android.billingclient:billing", version.ref = "play-billing" }
 play-services-nearby = { module = "com.google.android.gms:play-services-nearby", version.ref = "play-services-nearby" }
 filament-android = { module = "com.google.android.filament:filament-android", version.ref = "filament" }
 filament-gltfio = { module = "com.google.android.filament:gltfio-android", version.ref = "filament" }

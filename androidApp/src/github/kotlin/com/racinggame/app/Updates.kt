@@ -27,7 +27,7 @@ import java.util.concurrent.Executors
 /**
  * Gets new versions from the GitHub releases. With [automatic] on, a new version is downloaded on Wi-Fi while the
  * game is open, and installed when the player leaves the game from the home screen, so it never interrupts anything.
- * Android refuses an update that isn't signed with the game's own key. A version for Google Play must leave this out.
+ * Android refuses an update that isn't signed with the game's own key. Only in the version from GitHub: Google Play updates its own.
  */
 class Updates(context: Context) {
     sealed interface State {
