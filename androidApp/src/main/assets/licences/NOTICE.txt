@@ -6,6 +6,10 @@ Jetpack Compose and AndroidX, by the Android Open Source Project: Apache License
 Fredoka font: SIL Open Font License 1.1
 Rubik font: SIL Open Font License 1.1
 
+Streets and buildings in "Race my streets": © OpenStreetMap contributors, Open Database License 1.0.
+https://www.openstreetmap.org/copyright
+Served by OpenFreeMap (https://openfreemap.org) in the layout of © OpenMapTiles (https://www.openmaptiles.org).
+
 The full licence texts follow.
 
 Google Play services Nearby

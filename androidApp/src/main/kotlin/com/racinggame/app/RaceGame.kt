@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import racing.core.Award
 import racing.core.Awards
+import racing.core.CityRoute
 import racing.core.EventType
 import racing.core.GuestSession
 import racing.core.Item
@@ -16,6 +17,7 @@ import racing.core.OutStage
 import racing.core.Phase
 import racing.core.Race
 import racing.core.RaceSession
+import racing.core.TrackLayout
 import racing.core.Tracks
 import kotlin.math.ceil
 
@@ -29,10 +31,14 @@ class RaceResult(val racer: Racer, val kart: Int, val award: Award)
  * Everything here runs on the main thread. HUD values change only when their text would change.
  */
 class RaceGame(context: Context) {
-    enum class Screen { HOME, FRIENDS, RACE }
+    enum class Screen { HOME, FRIENDS, STREETS, RACE }
 
-    val layout = Tracks.donutHills()
-    val friends = Friends(context, layout.track)
+    private val donutHills = Tracks.donutHills()
+
+    /** The track of [session]. The renderer starts again when it changes. */
+    var layout by mutableStateOf(donutHills); private set
+    val friends = Friends(context, donutHills.track)
+    val streets = Streets(context)
     val updates = Updates(context)
     private var racesStarted = 1
 
@@ -62,6 +68,9 @@ class RaceGame(context: Context) {
     var melonComes by mutableStateOf(false); private set
     var punchReady by mutableStateOf(true); private set
     var banner by mutableStateOf(""); private set
+
+    /** The real street the player is on, in a race through real streets. */
+    var street by mutableStateOf(""); private set
     var progressTick by mutableIntStateOf(0); private set
     var paused by mutableStateOf(false); private set
     var results by mutableStateOf<List<RaceResult>?>(null); private set
@@ -112,12 +121,29 @@ class RaceGame(context: Context) {
 
     fun goHome() {
         friends.close()
+        streets.cancel()
+        goTo(donutHills)
         begin(newSession(alone = true), 0)
         screen = Screen.HOME
     }
 
     fun openFriends() {
         screen = Screen.FRIENDS
+    }
+
+    fun openStreets() {
+        screen = Screen.STREETS
+    }
+
+    fun raceStreets(route: CityRoute) {
+        goTo(route.layout)
+        begin(newSession(), 0)
+    }
+
+    private fun goTo(next: TrackLayout) {
+        if (next === layout) return
+        ready = false
+        layout = next
     }
 
     private fun begin(next: RaceSession, kart: Int) {
@@ -129,6 +155,7 @@ class RaceGame(context: Context) {
         paused = false
         finishedFor = 0f
         banner = ""
+        street = ""
     }
 
     /** Called once for every drawn frame. Returns how far time moved, which is 0 while paused. */
@@ -198,6 +225,7 @@ class RaceGame(context: Context) {
         }
         place = playerKart.place
         lap = race.lapOf(playerKart)
+        street = layout.city?.streetAt(playerKart.sample).orEmpty()
         item = playerKart.item
         itemUses = playerKart.itemUses
         punchReady = playerKart.punchWait <= 0f

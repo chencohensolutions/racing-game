@@ -1,7 +1,6 @@
 package com.racinggame.app.render
 
 import android.content.res.AssetManager
-import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndexBuffer
@@ -66,7 +65,7 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
         RenderableManager.Builder(1)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertices, indices)
             .material(0, material.defaultInstance)
-            .boundingBox(shape.box())
+            .boundingBox(boxAround(shape.positions))
             .culling(false)
             .castShadows(false)
             .receiveShadows(true)
@@ -74,31 +73,12 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
         scene.addEntity(entity)
     }
 
-    private fun TrackGeometry.box(): Box {
-        val low = FloatArray(3) { axis -> (axis until positions.size step 3).minOf { positions[it] } }
-        val high = FloatArray(3) { axis -> (axis until positions.size step 3).maxOf { positions[it] } }
-        return Box(
-            (low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2,
-            (high[0] - low[0]) / 2, (high[1] - low[1]) / 2, (high[2] - low[2]) / 2,
-        )
-    }
-
     private fun pack(shape: TrackGeometry, count: Int): ByteBuffer {
         val out = ByteBuffer.allocateDirect(count * STRIDE).order(ByteOrder.nativeOrder())
         val frame = FloatArray(4)
         for (i in 0 until count) {
             for (k in 0..2) out.putFloat(shape.positions[i * 3 + k])
-            val nx = shape.normals[i * 3]
-            val ny = shape.normals[i * 3 + 1]
-            val nz = shape.normals[i * 3 + 2]
-            // Any direction along the surface works, because there are no textures.
-            val flat = abs(nz) > 0.9f
-            val size = if (flat) sqrt(nz * nz + ny * ny) else sqrt(nx * nx + ny * ny)
-            val tx = if (flat) 0f else ny / size
-            val ty = if (flat) nz / size else -nx / size
-            val tz = if (flat) -ny / size else 0f
-            MathUtils.packTangentFrame(tx, ty, tz, ny * tz - nz * ty, nz * tx - nx * tz, nx * ty - ny * tx, nx, ny, nz, frame)
-            for (value in frame) out.putShort((value * 32767f).roundToInt().toShort())
+            out.putNormal(shape.normals[i * 3], shape.normals[i * 3 + 1], shape.normals[i * 3 + 2], frame)
             for (k in 0..3) out.put((shape.colours[i * 4 + k] * 255f).roundToInt().toByte())
         }
         out.flip()
@@ -121,4 +101,16 @@ internal class TrackMesh(private val engine: Engine, private val scene: Scene, f
         const val STRIDE = 24
         const val TOY_ROUGHNESS = 0.38f
     }
+}
+
+/** Adds the direction a surface faces, the way Filament wants it: 4 shorts. [frame] is scratch space for 4 numbers. */
+internal fun ByteBuffer.putNormal(nx: Float, ny: Float, nz: Float, frame: FloatArray) {
+    // Any direction along the surface works, because there are no textures.
+    val flat = abs(nz) > 0.9f
+    val size = if (flat) sqrt(nz * nz + ny * ny) else sqrt(nx * nx + ny * ny)
+    val tx = if (flat) 0f else ny / size
+    val ty = if (flat) nz / size else -nx / size
+    val tz = if (flat) -ny / size else 0f
+    MathUtils.packTangentFrame(tx, ty, tz, ny * tz - nz * ty, nz * tx - nx * tz, nx * ty - ny * tx, nx, ny, nz, frame)
+    for (value in frame) putShort((value * 32767f).roundToInt().toShort())
 }

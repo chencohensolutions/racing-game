@@ -16,6 +16,8 @@ class Track(
     val halfWidth: Float,
     spacing: Float = 2f,
     reliefs: List<Relief> = emptyList(),
+    /** Free ground around a place, in metres, where walls stand close to the road. Not for tracks with a [Loop]. */
+    space: ((x: Float, z: Float) -> Float)? = null,
 ) {
     val count: Int
     val length: Float
@@ -67,7 +69,7 @@ class Track(
             dirX[i] = dx / d
             dirZ[i] = dz / d
         }
-        shape = TrackShape(this, reliefs)
+        shape = TrackShape(this, reliefs, space)
     }
 
     fun wrap(index: Int): Int = ((index % count) + count) % count

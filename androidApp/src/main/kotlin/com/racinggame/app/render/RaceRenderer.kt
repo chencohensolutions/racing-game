@@ -24,6 +24,7 @@ import com.google.android.filament.utils.KTX1Loader
 import com.google.android.filament.utils.Utils
 import com.racinggame.app.RaceGame
 import com.racinggame.app.ScreenArea
+import racing.core.CityGeometry
 import racing.core.EventType
 import racing.core.Prop
 import racing.core.PropKind
@@ -42,6 +43,7 @@ class RaceRenderer(
     backend: Engine.Backend,
 ) : Choreographer.FrameCallback {
     private val engine: Engine
+    private val layout = game.layout
     private val display = DisplayHelper(context)
     private val window = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
     private var swapChain: SwapChain? = null
@@ -65,7 +67,7 @@ class RaceRenderer(
     private val view = engine.createView()
     private val cameraEntity = EntityManager.get().create()
     private val camera = engine.createCamera(cameraEntity)
-    private val chase = ChaseCamera(camera, game.layout.track)
+    private val chase = ChaseCamera(camera, layout.track)
     private val sun = EntityManager.get().create()
     private val colours = ColorGrading.Builder()
         .toneMapper(ToneMapper.PBRNeutral())
@@ -75,10 +77,11 @@ class RaceRenderer(
     private val files = context.assets
     private val light = KTX1Loader.createIndirectLight(engine, files.readBuffer("environment/sky_ibl.ktx"))
     private val sky = KTX1Loader.createSkybox(engine, files.readBuffer("environment/sky_skybox.ktx"))
-    private val track = TrackMesh(engine, scene, files, TrackGeometry(game.layout.track))
+    private val track = TrackMesh(engine, scene, files, layout.city.let { if (it == null) TrackGeometry(layout.track) else TrackGeometry(layout.track, CITY_GROUND, it) })
+    private val city = layout.city?.let { CityMesh(engine, scene, files) }
     private val models = Models(engine, scene, files, track.toys)
-    private val mirror = RearMirror(engine, scene, colours, game.layout.track)
-    private val ground = Ground(engine.transformManager, game.layout.track)
+    private val mirror = RearMirror(engine, scene, colours, layout.track)
+    private val ground = Ground(engine.transformManager, layout.track)
     private var karts = emptyList<KartView>()
     private lateinit var puffs: Puffs
     private lateinit var juice: Puffs
@@ -91,7 +94,8 @@ class RaceRenderer(
         camera.setExposure(16f, 1f / 125f, 100f)
         setUpLight()
         setUpView()
-        for ((kind, props) in game.layout.props.groupBy { it.kind }) toLoad += { placeScenery(kind, props) }
+        for ((kind, props) in layout.props.groupBy { it.kind }) toLoad += { placeScenery(kind, props) }
+        layout.city?.let { shape -> CityGeometry(shape).blocks.chunked(BLOCKS_AT_ONCE).forEach { some -> toLoad += { for (block in some) city?.add(block) } } }
         val kartCount = game.race.karts.size
         for (i in 0 until kartCount) toLoad += { karts += KartView(engine.transformManager, ground, models.load("kart_$i"), i) }
         toLoad += { puffs = Puffs(ground, models.loadMany("puff", PUFFS, shadows = false)) }
@@ -120,6 +124,8 @@ class RaceRenderer(
     override fun doFrame(now: Long) {
         if (!running) return
         Choreographer.getInstance().postFrameCallback(this)
+        // The game went to another track, and a new renderer is about to take over.
+        if (game.layout !== layout) return
         toLoad.removeFirstOrNull()?.let { step ->
             step()
             return
@@ -239,6 +245,7 @@ class RaceRenderer(
         firstPicture?.let { engine.destroyFence(it) }
         models.destroy()
         track.destroy()
+        city?.destroy()
         light.indirectLight?.let { engine.destroyIndirectLight(it) }
         light.cubemap?.let { engine.destroyTexture(it) }
         sky.skybox?.let { engine.destroySkybox(it) }
@@ -283,6 +290,8 @@ class RaceRenderer(
 
     private companion object {
         const val PUFFS = 64
+        const val CITY_GROUND = 1100f
+        const val BLOCKS_AT_ONCE = 8
         val MIRROR_SCENERY = setOf(PropKind.HILL, PropKind.DONUT_ARCH)
         val WARM_UP_MIRROR = ScreenArea(0, 0, 64, 16)
         const val JUICE = 30
